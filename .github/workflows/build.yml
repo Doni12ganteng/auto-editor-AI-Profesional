@@ -16,11 +16,13 @@ jobs:
         with:
           flutter-version: '3.24.5'
           channel: 'stable'
-      - name: Build & Inject FFmpeg
+      - name: Build, Permissions & Inject FFmpeg
         run: |
           pip install flet==0.25.2
           yes | $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager --licenses || true
-          flet build apk --project autoeditor_ai --org com.clipper --product "AutoEditor AI" --android-permissions android.permission.READ_EXTERNAL_STORAGE=True android.permission.WRITE_EXTERNAL_STORAGE=True android.permission.MANAGE_EXTERNAL_STORAGE=True
+          flet build apk --project autoeditor_ai --org com.clipper --product "AutoEditor AI"
+          MANIFEST="build/flutter/android/app/src/main/AndroidManifest.xml"
+          sed -i 's/<application/<uses-permission android:name="android.permission.INTERNET"\/>\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"\/>\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"\/>\n    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"\/>\n    <application/' "$MANIFEST"
           JNI="build/flutter/android/app/src/main/jniLibs/arm64-v8a"
           mkdir -p "$JNI"
           U="https://github"".""com/eugeneware/ffmpeg-static/releases/download/b6.0/ffmpeg-linux-arm64"
