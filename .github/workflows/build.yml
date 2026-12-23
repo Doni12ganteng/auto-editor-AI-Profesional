@@ -3,6 +3,8 @@ on: [push, workflow_dispatch]
 jobs:
   build:
     runs-on: ubuntu-22.04
+    env:
+      GRADLE_OPTS: "-Xmx2048m -Dorg.gradle.daemon=false"
     steps:
       - uses: actions/checkout@v4
       - name: Setup Python
@@ -25,10 +27,9 @@ jobs:
           HOST="github"".""com"
           wget -O bin_android/ffmpeg "https://${HOST}/eugeneware/ffmpeg-static/releases/download/b6.0/ffmpeg-linux-arm64"
           chmod +x bin_android/ffmpeg
-          ls -lh bin_android/ffmpeg
       - name: Build APK with Buildozer
         run: |
-          buildozer -v android debug
+          buildozer -v android debug > build.log 2>&1 || (tail -n 45 build.log && exit 1)
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
