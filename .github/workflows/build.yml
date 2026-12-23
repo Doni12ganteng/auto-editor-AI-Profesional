@@ -5,33 +5,30 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Setup Python
-        uses: actions/setup-python@v5
+      - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Setup Java
-        uses: actions/setup-java@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '17'
-      - name: Setup Flutter
-        uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.24.5'
           channel: 'stable'
-      - name: Install Flet & Prepare Native FFmpeg
+      - name: Build & Inject FFmpeg
         run: |
           pip install flet==0.25.2
-          mkdir -p android/app/src/main/jniLibs/arm64-v8a
-          HOST="github"".""com"
-          wget -q "https://${HOST}/eugeneware/ffmpeg-static/releases/download/b6.0/ffmpeg-linux-arm64" -O android/app/src/main/jniLibs/arm64-v8a/libffmpeg.so
-          chmod 755 android/app/src/main/jniLibs/arm64-v8a/libffmpeg.so
-      - name: Build Android APK
-        run: |
           yes | $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager --licenses || true
           flet build apk --project autoeditor_ai --org com.clipper --product "AutoEditor AI" --android-permissions android.permission.READ_EXTERNAL_STORAGE=True android.permission.WRITE_EXTERNAL_STORAGE=True android.permission.MANAGE_EXTERNAL_STORAGE=True
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
+          JNI="build/flutter/android/app/src/main/jniLibs/arm64-v8a"
+          mkdir -p "$JNI"
+          U="https://github"".""com/eugeneware/ffmpeg-static/releases/download/b6.0/ffmpeg-linux-arm64"
+          wget -q "$U" -O "$JNI/libffmpeg.so"
+          chmod 755 "$JNI/libffmpeg.so"
+          cd build/flutter && flutter build apk --release
+          cp build/app/outputs/flutter-apk/app-release.apk ../../build/apk/app-release.apk
+      - uses: actions/upload-artifact@v4
         with:
           name: AutoEditorAI-APK
           path: build/apk/*.apk

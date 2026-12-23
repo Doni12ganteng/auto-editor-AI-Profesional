@@ -1,12 +1,4 @@
-import os
-import json
-import uuid
-import glob
-import datetime
-import threading
-import subprocess
-import urllib.request
-import urllib.error
+import os, json, uuid, datetime, threading, subprocess, urllib.request, urllib.error
 import flet as ft
 
 CONFIG_FILE = "/sdcard/AutoEditor/config.json"
@@ -27,14 +19,16 @@ def save_api_key(key):
         pass
 
 def get_ffmpeg_bin():
-    for pattern in [
-        "/data/app/**/com.clipper.autoeditorai*/lib/arm64/libffmpeg.so",
-        "/data/app/*/*autoeditorai*/lib/arm64/libffmpeg.so",
-        "/data/data/com.clipper.autoeditorai/lib/libffmpeg.so"
-    ]:
-        kandidat = glob.glob(pattern, recursive=True)
-        if kandidat and os.path.exists(kandidat[0]):
-            return kandidat[0]
+    try:
+        with open("/proc/self/maps", "r") as f:
+            for line in f:
+                if "/lib/arm64/" in line and ".so" in line:
+                    lib_dir = line.split()[-1].rsplit("/", 1)[0]
+                    cand = os.path.join(lib_dir, "libffmpeg.so")
+                    if os.path.exists(cand):
+                        return cand
+    except Exception:
+        pass
     return "ffmpeg"
 
 def kirim_audio_groq(url, api_key, audio_path):
@@ -68,14 +62,12 @@ def main(page: ft.Page):
     page.theme_mode = ft.ThemeMode.DARK
     page.padding = 20
     page.scroll = "auto"
-
     state = {"video": "", "musik": ""}
-
     api_input = ft.TextField(label="API Key Groq (Tersimpan Otomatis)", value=load_api_key(), password=True, can_reveal_password=True)
     hook_input = ft.TextField(label="Judul Hook Manual (Kosong = AI Otomatis)")
     txt_video = ft.Text("Video: Belum dipilih", color="grey")
     txt_musik = ft.Text("Musik/Video Latar: Opsional (Kosong = Tanpa Musik)", color="grey")
-    txt_status = ft.Text("Status: Siap digunakan (v2)", size=15, weight="bold")
+    txt_status = ft.Text("Status: Siap digunakan (v3)", size=15, weight="bold")
     progress = ft.ProgressBar(visible=False)
 
     def on_video_picked(e: ft.FilePickerResultEvent):
@@ -106,7 +98,6 @@ def main(page: ft.Page):
             ffmpeg_cmd = get_ffmpeg_bin()
             api_key = api_input.value.strip()
             save_api_key(api_key)
-
             out_dir = "/sdcard/AutoEditor"
             os.makedirs(out_dir, exist_ok=True)
             stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -151,7 +142,7 @@ def main(page: ft.Page):
 
             if state["musik"] and os.path.exists(state["musik"]):
                 cmd = [
-                    ffmpeg_cmd, "-y", "-i", state["video"], "-vn", "-stream_loop", "-1", "-i", state["musik"],
+                    ffmpeg_cmd, "-y", "-i", state["video"], "-stream_loop", "-1", "-vn", "-i", state["musik"],
                     "-filter_complex", f"{v_filter};[1:a]volume=0.15[bg];[0:a][bg]amix=inputs=2:duration=first[a]",
                     "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "fast", video_final
                 ]
@@ -182,18 +173,13 @@ def main(page: ft.Page):
         threading.Thread(target=proses_thread, daemon=True).start()
 
     btn_mulai = ft.ElevatedButton("3. MULAI EDIT OTOMATIS AI", on_click=mulai_klik, bgcolor="green", color="white", height=55)
-
     page.add(
         ft.Text("AUTO-EDITOR CLIPPER AI", size=24, weight="bold"),
-        api_input,
-        hook_input,
+        api_input, hook_input,
         ft.ElevatedButton("1. PILIH VIDEO MENTAH", on_click=lambda _: picker_video.pick_files(allow_multiple=False)),
         txt_video,
         ft.ElevatedButton("2. PILIH MUSIK / VIDEO LATAR (OPSIONAL)", on_click=lambda _: picker_musik.pick_files(allow_multiple=False)),
-        txt_musik,
-        btn_mulai,
-        progress,
-        txt_status
+        txt_musik, btn_mulai, progress, txt_status
     )
 
 ft.app(target=main)
