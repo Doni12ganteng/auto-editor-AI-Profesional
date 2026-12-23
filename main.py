@@ -1,22 +1,25 @@
-import os, json, uuid, datetime, threading, subprocess, urllib.request, urllib.error
+import os, json, uuid, shutil, tempfile, datetime, threading, subprocess, urllib.request, urllib.error
 import flet as ft
 
-CONFIG_FILE = "/sdcard/AutoEditor/config.json"
+WORK_DIR = tempfile.gettempdir()
+CONFIG_FILE = os.path.join(WORK_DIR, "config.json")
 
 def load_api_key():
-    try:
-        if os.path.exists(CONFIG_FILE):
-            return json.load(open(CONFIG_FILE)).get("api_key", "")
-    except Exception:
-        pass
+    for p in ["/sdcard/AutoEditor/config.json", CONFIG_FILE]:
+        try:
+            if os.path.exists(p):
+                return json.load(open(p)).get("api_key", "")
+        except Exception:
+            pass
     return ""
 
 def save_api_key(key):
-    try:
-        os.makedirs("/sdcard/AutoEditor", exist_ok=True)
-        json.dump({"api_key": key}, open(CONFIG_FILE, "w"))
-    except Exception:
-        pass
+    for p in ["/sdcard/AutoEditor/config.json", CONFIG_FILE]:
+        try:
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            json.dump({"api_key": key}, open(p, "w"))
+        except Exception:
+            pass
 
 def get_ffmpeg_bin():
     try:
@@ -67,7 +70,7 @@ def main(page: ft.Page):
     hook_input = ft.TextField(label="Judul Hook Manual (Kosong = AI Otomatis)")
     txt_video = ft.Text("Video: Belum dipilih", color="grey")
     txt_musik = ft.Text("Musik/Video Latar: Opsional (Kosong = Tanpa Musik)", color="grey")
-    txt_status = ft.Text("Status: Siap digunakan (v3)", size=15, weight="bold")
+    txt_status = ft.Text("Status: Siap digunakan (v4)", size=15, weight="bold")
     progress = ft.ProgressBar(visible=False)
 
     def on_video_picked(e: ft.FilePickerResultEvent):
@@ -98,16 +101,18 @@ def main(page: ft.Page):
             ffmpeg_cmd = get_ffmpeg_bin()
             api_key = api_input.value.strip()
             save_api_key(api_key)
-            out_dir = "/sdcard/AutoEditor"
-            os.makedirs(out_dir, exist_ok=True)
+
             stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-            audio_temp = f"{out_dir}/temp_audio.mp3"
-            srt_path = f"{out_dir}/subtitel.srt"
-            video_final = f"{out_dir}/hasil_ai_{stamp}.mp4"
+            audio_temp = os.path.join(WORK_DIR, "temp_audio.mp3")
+            srt_path = os.path.join(WORK_DIR, "subtitel.srt")
+            temp_out = os.path.join(WORK_DIR, f"hasil_ai_{stamp}.mp4")
             base_url = "https://" + "api." + "groq" + ".com/openai/v1"
 
-            set_status(f"1/4 Mengekstrak audio ({os.path.basename(ffmpeg_cmd)})...")
-            subprocess.run([ffmpeg_cmd, "-y", "-i", state["video"], "-vn", "-ar", "16000", "-ac", "1", "-b:a", "64k", audio_temp], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            set_status("1/4 Mengekstrak audio dari video...")
+            r1 = subprocess.run([ffmpeg_cmd, "-y", "-i", state["video"], "-vn", "-ar", "16000", "-ac", "1", "-b:a", "64k", audio_temp], capture_output=True, text=True)
+            if not os.path.exists(audio_temp):
+                set_status(f"FFmpeg gagal ekstrak: {r1.stderr[-150:]}", loading=False)
+                return
 
             set_status("2/4 AI membuat Auto-Caption...")
             data_json = kirim_audio_groq(f"{base_url}/audio/transcriptions", api_key, audio_temp)
@@ -144,17 +149,32 @@ def main(page: ft.Page):
                 cmd = [
                     ffmpeg_cmd, "-y", "-i", state["video"], "-stream_loop", "-1", "-vn", "-i", state["musik"],
                     "-filter_complex", f"{v_filter};[1:a]volume=0.15[bg];[0:a][bg]amix=inputs=2:duration=first[a]",
-                    "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "fast", video_final
+                    "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "fast", temp_out
                 ]
             else:
                 cmd = [
                     ffmpeg_cmd, "-y", "-i", state["video"],
                     "-filter_complex", v_filter,
-                    "-map", "[v]", "-map", "0:a?", "-c:v", "libx264", "-preset", "fast", video_final
+                    "-map", "[v]", "-map", "0:a?", "-c:v", "libx264", "-preset", "fast", temp_out
                 ]
 
-            subprocess.run(cmd)
-            set_status(f"SELESAI! Tersimpan di:\n{video_final}", loading=False)
+            r2 = subprocess.run(cmd, capture_output=True, text=True)
+            if not os.path.exists(temp_out):
+                set_status(f"FFmpeg gagal render: {r2.stderr[-150:]}", loading=False)
+                return
+
+            final_path = temp_out
+            for folder in ["/sdcard/AutoEditor", "/sdcard/Download"]:
+                try:
+                    os.makedirs(folder, exist_ok=True)
+                    dest = os.path.join(folder, f"hasil_ai_{stamp}.mp4")
+                    shutil.copy2(temp_out, dest)
+                    final_path = dest
+                    break
+                except Exception:
+                    pass
+
+            set_status(f"SELESAI! Tersimpan di:\n{final_path}", loading=False)
         except Exception as e:
             set_status(f"Error: {str(e)}", loading=False)
         finally:
