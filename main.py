@@ -27,12 +27,14 @@ def save_api_key(key):
         pass
 
 def get_ffmpeg_bin():
-    kandidat = glob.glob("/data/app/**/com.clipper.autoeditorai*/lib/arm64/libffmpeg.so", recursive=True)
-    if kandidat and os.path.exists(kandidat[0]):
-        return kandidat[0]
-    for p in ["bin_android/ffmpeg", "ffmpeg"]:
-        if os.path.exists(p):
-            return p
+    for pattern in [
+        "/data/app/**/com.clipper.autoeditorai*/lib/arm64/libffmpeg.so",
+        "/data/app/*/*autoeditorai*/lib/arm64/libffmpeg.so",
+        "/data/data/com.clipper.autoeditorai/lib/libffmpeg.so"
+    ]:
+        kandidat = glob.glob(pattern, recursive=True)
+        if kandidat and os.path.exists(kandidat[0]):
+            return kandidat[0]
     return "ffmpeg"
 
 def kirim_audio_groq(url, api_key, audio_path):
@@ -72,8 +74,8 @@ def main(page: ft.Page):
     api_input = ft.TextField(label="API Key Groq (Tersimpan Otomatis)", value=load_api_key(), password=True, can_reveal_password=True)
     hook_input = ft.TextField(label="Judul Hook Manual (Kosong = AI Otomatis)")
     txt_video = ft.Text("Video: Belum dipilih", color="grey")
-    txt_musik = ft.Text("Musik: Opsional (Kosong = Tanpa Musik Latar)", color="grey")
-    txt_status = ft.Text("Status: Siap digunakan", size=15, weight="bold")
+    txt_musik = ft.Text("Musik/Video Latar: Opsional (Kosong = Tanpa Musik)", color="grey")
+    txt_status = ft.Text("Status: Siap digunakan (v2)", size=15, weight="bold")
     progress = ft.ProgressBar(visible=False)
 
     def on_video_picked(e: ft.FilePickerResultEvent):
@@ -113,7 +115,7 @@ def main(page: ft.Page):
             video_final = f"{out_dir}/hasil_ai_{stamp}.mp4"
             base_url = "https://" + "api." + "groq" + ".com/openai/v1"
 
-            set_status("1/4 Mengekstrak audio dari video...")
+            set_status(f"1/4 Mengekstrak audio ({os.path.basename(ffmpeg_cmd)})...")
             subprocess.run([ffmpeg_cmd, "-y", "-i", state["video"], "-vn", "-ar", "16000", "-ac", "1", "-b:a", "64k", audio_temp], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
             set_status("2/4 AI membuat Auto-Caption...")
@@ -149,7 +151,7 @@ def main(page: ft.Page):
 
             if state["musik"] and os.path.exists(state["musik"]):
                 cmd = [
-                    ffmpeg_cmd, "-y", "-i", state["video"], "-stream_loop", "-1", "-i", state["musik"],
+                    ffmpeg_cmd, "-y", "-i", state["video"], "-vn", "-stream_loop", "-1", "-i", state["musik"],
                     "-filter_complex", f"{v_filter};[1:a]volume=0.15[bg];[0:a][bg]amix=inputs=2:duration=first[a]",
                     "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "fast", video_final
                 ]
@@ -187,7 +189,7 @@ def main(page: ft.Page):
         hook_input,
         ft.ElevatedButton("1. PILIH VIDEO MENTAH", on_click=lambda _: picker_video.pick_files(allow_multiple=False)),
         txt_video,
-        ft.ElevatedButton("2. PILIH MUSIK LATAR (OPSIONAL)", on_click=lambda _: picker_musik.pick_files(allow_multiple=False)),
+        ft.ElevatedButton("2. PILIH MUSIK / VIDEO LATAR (OPSIONAL)", on_click=lambda _: picker_musik.pick_files(allow_multiple=False)),
         txt_musik,
         btn_mulai,
         progress,
