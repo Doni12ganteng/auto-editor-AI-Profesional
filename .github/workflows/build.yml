@@ -28,7 +28,7 @@ jobs:
           chmod +x bin_android/ffmpeg
       - name: Build APK with Buildozer
         run: |
-          buildozer -v android debug > build.log 2>&1 || (grep -B 35 "Buildozer failed to execute" build.log && exit 1)
+          buildozer -v android debug > build.log 2>&1 || (grep -B 120 "Buildozer failed to execute" build.log | head -n 55 && exit 1)
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
