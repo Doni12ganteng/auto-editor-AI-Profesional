@@ -19,17 +19,17 @@ jobs:
         with:
           flutter-version: '3.24.5'
           channel: 'stable'
-      - name: Install Flet & Download FFmpeg
+      - name: Install Flet & Prepare Native FFmpeg
         run: |
           pip install flet==0.25.2
-          mkdir -p bin_android
+          mkdir -p android/app/src/main/jniLibs/arm64-v8a
           HOST="github"".""com"
-          wget -q "https://${HOST}/eugeneware/ffmpeg-static/releases/download/b6.0/ffmpeg-linux-arm64" -O bin_android/ffmpeg
-          chmod +x bin_android/ffmpeg
+          wget -q "https://${HOST}/eugeneware/ffmpeg-static/releases/download/b6.0/ffmpeg-linux-arm64" -O android/app/src/main/jniLibs/arm64-v8a/libffmpeg.so
+          chmod 755 android/app/src/main/jniLibs/arm64-v8a/libffmpeg.so
       - name: Build Android APK
         run: |
           yes | $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager --licenses || true
-          flet build apk --project autoeditor_ai --org com.clipper --product "AutoEditor AI" --android-permissions android.permission.READ_EXTERNAL_STORAGE=True android.permission.WRITE_EXTERNAL_STORAGE=True android.permission.MANAGE_EXTERNAL_STORAGE=True --verbose
+          flet build apk --project autoeditor_ai --org com.clipper --product "AutoEditor AI" --android-permissions android.permission.READ_EXTERNAL_STORAGE=True android.permission.WRITE_EXTERNAL_STORAGE=True android.permission.MANAGE_EXTERNAL_STORAGE=True
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:

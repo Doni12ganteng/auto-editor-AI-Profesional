@@ -1,19 +1,38 @@
 import os
-import stat
 import json
 import uuid
-import shutil
+import glob
+import datetime
 import threading
 import subprocess
 import urllib.request
 import urllib.error
 import flet as ft
 
+CONFIG_FILE = "/sdcard/AutoEditor/config.json"
+
+def load_api_key():
+    try:
+        if os.path.exists(CONFIG_FILE):
+            return json.load(open(CONFIG_FILE)).get("api_key", "")
+    except Exception:
+        pass
+    return ""
+
+def save_api_key(key):
+    try:
+        os.makedirs("/sdcard/AutoEditor", exist_ok=True)
+        json.dump({"api_key": key}, open(CONFIG_FILE, "w"))
+    except Exception:
+        pass
+
 def get_ffmpeg_bin():
-    for path in ["/data/data/com.clipper.autoeditorai/files/flet/app/bin_android/ffmpeg", "bin_android/ffmpeg"]:
-        if os.path.exists(path):
-            os.chmod(path, os.stat(path).st_mode | stat.S_IEXEC)
-            return path
+    kandidat = glob.glob("/data/app/**/com.clipper.autoeditorai*/lib/arm64/libffmpeg.so", recursive=True)
+    if kandidat and os.path.exists(kandidat[0]):
+        return kandidat[0]
+    for p in ["bin_android/ffmpeg", "ffmpeg"]:
+        if os.path.exists(p):
+            return p
     return "ffmpeg"
 
 def kirim_audio_groq(url, api_key, audio_path):
@@ -50,10 +69,10 @@ def main(page: ft.Page):
 
     state = {"video": "", "musik": ""}
 
-    api_input = ft.TextField(label="API Key Groq (gsk_...)", password=True, can_reveal_password=True)
+    api_input = ft.TextField(label="API Key Groq (Tersimpan Otomatis)", value=load_api_key(), password=True, can_reveal_password=True)
     hook_input = ft.TextField(label="Judul Hook Manual (Kosong = AI Otomatis)")
     txt_video = ft.Text("Video: Belum dipilih", color="grey")
-    txt_musik = ft.Text("Musik: Belum dipilih", color="grey")
+    txt_musik = ft.Text("Musik: Opsional (Kosong = Tanpa Musik Latar)", color="grey")
     txt_status = ft.Text("Status: Siap digunakan", size=15, weight="bold")
     progress = ft.ProgressBar(visible=False)
 
@@ -84,11 +103,14 @@ def main(page: ft.Page):
         try:
             ffmpeg_cmd = get_ffmpeg_bin()
             api_key = api_input.value.strip()
+            save_api_key(api_key)
+
             out_dir = "/sdcard/AutoEditor"
             os.makedirs(out_dir, exist_ok=True)
+            stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
             audio_temp = f"{out_dir}/temp_audio.mp3"
             srt_path = f"{out_dir}/subtitel.srt"
-            video_final = f"{out_dir}/hasil_apk_ai.mp4"
+            video_final = f"{out_dir}/hasil_ai_{stamp}.mp4"
             base_url = "https://" + "api." + "groq" + ".com/openai/v1"
 
             set_status("1/4 Mengekstrak audio dari video...")
@@ -118,18 +140,27 @@ def main(page: ft.Page):
                 res_h = kirim_chat_groq(f"{base_url}/chat/completions", api_key, payload)
                 judul_hook = res_h["choices"][0]["message"]["content"].strip().replace("'", "").replace('"', '')
 
-            set_status("4/4 Merender Video 9:16 + Efek + Musik...")
-            vf = (
+            set_status("4/4 Merender Video 9:16 + Auto-Caption...")
+            v_filter = (
                 f"[0:v]crop=ih*9/16:ih,scale=1080:1920,"
                 f"drawtext=text='{judul_hook}':fontcolor=white:fontsize=55:box=1:boxcolor=black@0.75:boxborderw=20:x=(w-text_w)/2:y=240:enable='between(t,0,5)',"
-                f"subtitles={srt_path}:force_style='Alignment=2,MarginV=65,Fontname=Arial,Fontsize=16,PrimaryColour=&H0000FFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2'[v];"
-                f"[1:a]volume=0.15[bg];[0:a][bg]amix=inputs=2:duration=first[a]"
+                f"subtitles={srt_path}:force_style='Alignment=2,MarginV=65,Fontname=Arial,Fontsize=16,PrimaryColour=&H0000FFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2'[v]"
             )
-            subprocess.run([
-                ffmpeg_cmd, "-y", "-i", state["video"], "-stream_loop", "-1", "-i", state["musik"],
-                "-filter_complex", vf, "-map", "[v]", "-map", "[a]",
-                "-c:v", "libx264", "-preset", "fast", video_final
-            ])
+
+            if state["musik"] and os.path.exists(state["musik"]):
+                cmd = [
+                    ffmpeg_cmd, "-y", "-i", state["video"], "-stream_loop", "-1", "-i", state["musik"],
+                    "-filter_complex", f"{v_filter};[1:a]volume=0.15[bg];[0:a][bg]amix=inputs=2:duration=first[a]",
+                    "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "fast", video_final
+                ]
+            else:
+                cmd = [
+                    ffmpeg_cmd, "-y", "-i", state["video"],
+                    "-filter_complex", v_filter,
+                    "-map", "[v]", "-map", "0:a?", "-c:v", "libx264", "-preset", "fast", video_final
+                ]
+
+            subprocess.run(cmd)
             set_status(f"SELESAI! Tersimpan di:\n{video_final}", loading=False)
         except Exception as e:
             set_status(f"Error: {str(e)}", loading=False)
@@ -141,8 +172,8 @@ def main(page: ft.Page):
         if not api_input.value.strip():
             set_status("Masukkan API Key Groq dulu!", loading=False)
             return
-        if not state["video"] or not state["musik"]:
-            set_status("Pilih Video dan Musik dulu!", loading=False)
+        if not state["video"]:
+            set_status("Pilih Video Mentah dulu!", loading=False)
             return
         btn_mulai.disabled = True
         page.update()
@@ -156,7 +187,7 @@ def main(page: ft.Page):
         hook_input,
         ft.ElevatedButton("1. PILIH VIDEO MENTAH", on_click=lambda _: picker_video.pick_files(allow_multiple=False)),
         txt_video,
-        ft.ElevatedButton("2. PILIH MUSIK LATAR (MP3)", on_click=lambda _: picker_musik.pick_files(allow_multiple=False)),
+        ft.ElevatedButton("2. PILIH MUSIK LATAR (OPSIONAL)", on_click=lambda _: picker_musik.pick_files(allow_multiple=False)),
         txt_musik,
         btn_mulai,
         progress,
