@@ -19,12 +19,13 @@ jobs:
           sudo ln -sfn $ANDROID_SDK_ROOT/cmdline-tools/latest $ANDROID_SDK_ROOT/tools
           sudo chown -R runner:docker $ANDROID_SDK_ROOT
           yes | $ANDROID_SDK_ROOT/tools/bin/sdkmanager "platform-tools" "platforms;android-33" "build-tools;33.0.2"
-      - name: Download Prebuilt Android FFmpeg
+      - name: Download Prebuilt Static FFmpeg
         run: |
           mkdir -p bin_android
           HOST="github"".""com"
-          wget -q "https://${HOST}/eugeneware/ffmpeg-static/releases/download/b6.0/linux-arm64" -O bin_android/ffmpeg
+          wget -O bin_android/ffmpeg "https://${HOST}/eugeneware/ffmpeg-static/releases/download/b6.0/ffmpeg-linux-arm64"
           chmod +x bin_android/ffmpeg
+          ls -lh bin_android/ffmpeg
       - name: Build APK with Buildozer
         run: |
           buildozer -v android debug
