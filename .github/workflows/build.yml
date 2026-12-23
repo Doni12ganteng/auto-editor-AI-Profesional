@@ -2,7 +2,7 @@ name: Build APK AutoEditor
 on: [push, workflow_dispatch]
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
       - name: Setup Python
@@ -12,11 +12,11 @@ jobs:
       - name: Install System Dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y git zip unzip openjdk-17-jdk python3-pip autoconf libtool pkg-config zlib1g-dev libncurses-dev cmake libffi-dev libssl-dev automake build-essential ccache
+          sudo apt-get install -y git zip unzip openjdk-17-jdk python3-pip autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo5 cmake libffi-dev libssl-dev automake build-essential ccache libltdl-dev
           pip3 install --upgrade buildozer cython==0.29.33 virtualenv setuptools
       - name: Build APK with Buildozer
         run: |
-          yes | buildozer android debug
+          buildozer -v android debug
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
