@@ -2,38 +2,30 @@ name: Build APK AutoEditor
 on: [push, workflow_dispatch]
 jobs:
   build:
-    runs-on: ubuntu-22.04
-    env:
-      JAVA_HOME: "/usr/lib/jvm/temurin-17-jdk-amd64"
-      ANDROID_NDK_HOME: ""
-      ANDROID_NDK: ""
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.10'
-      - name: Install Buildozer & Patch
+          python-version: '3.11'
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.24.0'
+          channel: 'stable'
+      - name: Install Flet & Download FFmpeg
         run: |
-          sudo apt-get install -y autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo5 cmake libffi-dev libssl-dev automake ccache libltdl-dev
-          pip3 install --upgrade buildozer "cython==0.29.36" virtualenv "setuptools==69.5.1" packaging appdirs colorama sh toml jinja2
-          python3 -c 'import buildozer.targets.android as a, pathlib; p = pathlib.Path(a.__file__); t = p.read_text(); p.write_text(t.replace("sorted(available_v_build_tools)[-1]", "installed_v_build_tools"))'
-      - name: Setup Android SDK Build-Tools 33.0.2
-        run: |
-          sudo ln -sfn $ANDROID_SDK_ROOT/cmdline-tools/latest $ANDROID_SDK_ROOT/tools
-          sudo chown -R runner:docker $ANDROID_SDK_ROOT
-          yes | $ANDROID_SDK_ROOT/tools/bin/sdkmanager "platform-tools" "platforms;android-33" "build-tools;33.0.2"
-      - name: Download Prebuilt Static FFmpeg
-        run: |
+          pip install flet==0.24.1
           mkdir -p bin_android
           HOST="github"".""com"
           wget -q "https://${HOST}/eugeneware/ffmpeg-static/releases/download/b6.0/ffmpeg-linux-arm64" -O bin_android/ffmpeg
           chmod +x bin_android/ffmpeg
-      - name: Build APK with Buildozer
+      - name: Build Android APK
         run: |
-          buildozer -v android debug
+          flet build apk --project "AutoEditor AI" --org "com.clipper" --product "autoeditorai"
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: AutoEditorAI-APK
-          path: bin/*.apk
+          path: build/apk/*.apk
