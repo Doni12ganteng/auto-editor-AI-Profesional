@@ -16,7 +16,7 @@ jobs:
         with:
           flutter-version: '3.24.5'
           channel: 'stable'
-      - name: Build, Permissions & Inject Android Native FFmpeg
+      - name: Build, Permissions & Inject Termux Android FFmpeg
         run: |
           pip install flet==0.25.2
           yes | $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager --licenses || true
@@ -25,8 +25,11 @@ jobs:
           sed -i 's/<application/<uses-permission android:name="android.permission.INTERNET"\/>\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"\/>\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"\/>\n    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"\/>\n    <application/' "$MANIFEST"
           JNI="build/flutter/android/app/src/main/jniLibs/arm64-v8a"
           mkdir -p "$JNI"
-          U="https://github"".""com/aspect-build/ffmpeg-android/releases/download/v4.4.1/ffmpeg-arm64-v8a"
-          wget -q "$U" -O "$JNI/libffmpeg.so" || wget -q "https://github"".""com/Khang-NT/ffmpeg-binary-android/releases/download/v0.0.4/ffmpeg-arm64-v8a" -O "$JNI/libffmpeg.so"
+          REPO="https://termux.dev"
+          DEB_PATH=$(curl -s "$REPO/dists/stable/main/binary-aarch64/Packages" | grep -A 15 "^Package: ffmpeg$" | grep "^Filename:" | awk '{print $2}')
+          curl -sL "$REPO/$DEB_PATH" -o ffmpeg.deb
+          dpkg-deb -x ffmpeg.deb termux_ff
+          cp termux_ff/data/data/com.termux/files/usr/bin/ffmpeg "$JNI/libffmpeg.so"
           chmod 755 "$JNI/libffmpeg.so"
           ls -lh "$JNI/libffmpeg.so"
           export SERIOUS_PYTHON_SITE_PACKAGES="$(pwd)/build/site-packages"
