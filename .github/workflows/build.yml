@@ -9,21 +9,27 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.24.0'
+          flutter-version: '3.27.1'
           channel: 'stable'
       - name: Install Flet & Download FFmpeg
         run: |
-          pip install flet==0.24.1
+          pip install flet==0.25.2
           mkdir -p bin_android
           HOST="github"".""com"
           wget -q "https://${HOST}/eugeneware/ffmpeg-static/releases/download/b6.0/ffmpeg-linux-arm64" -O bin_android/ffmpeg
           chmod +x bin_android/ffmpeg
       - name: Build Android APK
         run: |
-          flet build apk --project "AutoEditor AI" --org "com.clipper" --product "autoeditorai"
+          yes | $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager --licenses || true
+          flet build apk --project autoeditor_ai --org com.clipper --product "AutoEditor AI" --android-permissions android.permission.READ_EXTERNAL_STORAGE=True android.permission.WRITE_EXTERNAL_STORAGE=True android.permission.MANAGE_EXTERNAL_STORAGE=True --verbose
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
