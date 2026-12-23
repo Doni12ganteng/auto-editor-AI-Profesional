@@ -16,7 +16,7 @@ jobs:
       - name: Install Buildozer & Patch
         run: |
           sudo apt-get install -y autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo5 cmake libffi-dev libssl-dev automake ccache libltdl-dev
-          pip3 install --upgrade buildozer "cython==0.29.36" virtualenv "setuptools<70.0.0"
+          pip3 install --upgrade buildozer "cython==0.29.36" virtualenv "setuptools==69.5.1" packaging appdirs colorama sh toml jinja2
           python3 -c 'import buildozer.targets.android as a, pathlib; p = pathlib.Path(a.__file__); t = p.read_text(); p.write_text(t.replace("sorted(available_v_build_tools)[-1]", "installed_v_build_tools"))'
       - name: Setup Android SDK Build-Tools 33.0.2
         run: |
