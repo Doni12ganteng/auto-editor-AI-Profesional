@@ -16,21 +16,14 @@ jobs:
         with:
           flutter-version: '3.24.5'
           channel: 'stable'
-      - name: Build, Permissions & Inject FFmpeg Android
+      - name: Build, Permissions & Inject Termux FFmpeg
         run: |
           pip install flet==0.25.2
           yes | $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager --licenses || true
           flet build apk --project autoeditor_ai --org com.clipper --product "AutoEditor AI"
           MANIFEST="build/flutter/android/app/src/main/AndroidManifest.xml"
           sed -i 's/<application/<uses-permission android:name="android.permission.INTERNET"\/>\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"\/>\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"\/>\n    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"\/>\n    <application/' "$MANIFEST"
-          JNI="build/flutter/android/app/src/main/jniLibs/arm64-v8a"
-          mkdir -p "$JNI"
-          MAVEN="https://maven.org"
-          curl -sL "$MAVEN" -o ff.aar
-          unzip -q ff.aar "jni/arm64-v8a/*.so" -d ff_out
-          cp ff_out/jni/arm64-v8a/*.so "$JNI/"
-          chmod 755 "$JNI"/*.so
-          ls -lh "$JNI"
+          python3 fetch_ff.py
           export SERIOUS_PYTHON_SITE_PACKAGES="$(pwd)/build/site-packages"
           cd build/flutter && flutter build apk --release
           cp build/app/outputs/flutter-apk/app-release.apk ../../build/apk/app-release.apk
