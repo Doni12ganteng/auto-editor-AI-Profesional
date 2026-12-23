@@ -1,9 +1,12 @@
 import os
 import stat
+import json
+import uuid
 import shutil
 import threading
 import subprocess
-import requests
+import urllib.request
+import urllib.error
 from kivy.app import App
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button
@@ -34,6 +37,34 @@ def get_ffmpeg_bin():
         if os.path.exists(dest):
             return dest
     return "ffmpeg"
+
+def kirim_audio_groq(url, api_key, audio_path):
+    boundary = uuid.uuid4().hex
+    parts = []
+    fields = {"model": "whisper-large-v3-turbo", "response_format": "verbose_json", "language": "id"}
+    for k, v in fields.items():
+        parts.append(f"--{boundary}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n".encode())
+    with open(audio_path, "rb") as f:
+        audio_bytes = f.read()
+    parts.append(f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"audio.mp3\"\r\nContent-Type: audio/mpeg\r\n\r\n".encode())
+    parts.append(audio_bytes)
+    parts.append(f"\r\n--{boundary}--\r\n".encode())
+    body = b"".join(parts)
+    req = urllib.request.Request(url, data=body, method="POST")
+    req.add_header("Authorization", f"Bearer {api_key}")
+    req.add_header("Content-Type", f"multipart/form-data; boundary={boundary}")
+    req.add_header("User-Agent", "AutoEditorAI/1.0")
+    with urllib.request.urlopen(req, timeout=120) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+def kirim_chat_groq(url, api_key, payload):
+    data = json.dumps(payload).encode("utf-8")
+    req = urllib.request.Request(url, data=data, method="POST")
+    req.add_header("Authorization", f"Bearer {api_key}")
+    req.add_header("Content-Type", "application/json")
+    req.add_header("User-Agent", "AutoEditorAI/1.0")
+    with urllib.request.urlopen(req, timeout=60) as resp:
+        return json.loads(resp.read().decode("utf-8"))
 
 class AutoEditorLayout(BoxLayout):
     def __init__(self, **kwargs):
@@ -112,16 +143,8 @@ class AutoEditorLayout(BoxLayout):
             subprocess.run([ffmpeg_cmd, "-y", "-i", self.video_path, "-vn", "-ar", "16000", "-ac", "1", "-b:a", "64k", audio_temp], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
             self.update_status("2/4 AI membuat Auto-Caption...")
-            headers = {"Authorization": f"Bearer {api_key}"}
-            with open(audio_temp, "rb") as af:
-                res = requests.post(f"{base_url}/audio/transcriptions", headers=headers, files={"file": ("audio.mp3", af, "audio/mpeg")}, data={"model": "whisper-large-v3-turbo", "response_format": "verbose_json", "language": "id"})
+            data_json = kirim_audio_groq(f"{base_url}/audio/transcriptions", api_key, audio_temp)
 
-            if res.status_code != 200:
-                self.update_status(f"Gagal API: {res.text[:100]}")
-                Clock.schedule_once(lambda dt: setattr(self.btn_proses, 'disabled', False))
-                return
-
-            data_json = res.json()
             def fmt(d):
                 j, m, s = int(d // 3600), int((d % 3600) // 60), d % 60
                 return f"{j:02d}:{m:02d}:{s:06.3f}".replace(".", ",")
@@ -140,8 +163,8 @@ class AutoEditorLayout(BoxLayout):
                         {"role": "user", "content": data_json.get("text", "")[:1000]}
                     ]
                 }
-                res_h = requests.post(f"{base_url}/chat/completions", headers=headers, json=payload)
-                judul_hook = res_h.json()["choices"][0]["message"]["content"].strip().replace("'", "").replace('"', '') if res_h.status_code == 200 else "TONTON SAMPAI HABIS"
+                res_h = kirim_chat_groq(f"{base_url}/chat/completions", api_key, payload)
+                judul_hook = res_h["choices"][0]["message"]["content"].strip().replace("'", "").replace('"', '')
 
             self.update_status("4/4 Merender Video 9:16 + Efek + Musik...")
             vf = (
@@ -157,6 +180,8 @@ class AutoEditorLayout(BoxLayout):
             ])
 
             self.update_status(f"SELESAI! Tersimpan di:\n{video_final}")
+        except urllib.error.HTTPError as he:
+            self.update_status(f"Gagal API ({he.code}): {he.read().decode()[:80]}")
         except Exception as e:
             self.update_status(f"Error: {str(e)}")
         finally:
