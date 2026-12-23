@@ -1,0 +1,19 @@
+[app]
+title = AutoEditor AI
+package.name = autoeditorai
+package.domain = org.clipper
+source.dir = .
+source.include_exts = py,png,jpg,kv,atlas
+version = 1.0
+requirements = python3,kivy,requests,urllib3,chardet,idna,certifi,ffmpeg
+orientation = portrait
+fullscreen = 0
+android.permissions = INTERNET,READ_EXTERNAL_STORAGE,WRITE_EXTERNAL_STORAGE,READ_MEDIA_VIDEO,READ_MEDIA_AUDIO
+android.api = 33
+android.minapi = 24
+android.archs = arm64-v8a
+android.allow_backup = True
+
+[buildozer]
+log_level = 2
+warn_on_root = 1
