@@ -26,6 +26,7 @@ jobs:
           U="https://github"".""com/eugeneware/ffmpeg-static/releases/download/b6.0/ffmpeg-linux-arm64"
           wget -q "$U" -O "$JNI/libffmpeg.so"
           chmod 755 "$JNI/libffmpeg.so"
+          export SERIOUS_PYTHON_SITE_PACKAGES="$(pwd)/build/site-packages"
           cd build/flutter && flutter build apk --release
           cp build/app/outputs/flutter-apk/app-release.apk ../../build/apk/app-release.apk
       - uses: actions/upload-artifact@v4
