@@ -4,8 +4,9 @@ package.name = autoeditorai
 package.domain = org.clipper
 source.dir = .
 source.include_exts = py,png,jpg,kv,atlas
+source.include_patterns = bin_android/*
 version = 1.0
-requirements = python3==3.11.6,kivy==2.3.0,requests,urllib3,chardet,idna,certifi,ffmpeg
+requirements = python3,kivy==2.3.0,requests,urllib3,chardet,idna,certifi
 orientation = portrait
 fullscreen = 0
 android.permissions = INTERNET,READ_EXTERNAL_STORAGE,WRITE_EXTERNAL_STORAGE,READ_MEDIA_VIDEO,READ_MEDIA_AUDIO

@@ -1,4 +1,6 @@
 import os
+import stat
+import shutil
 import threading
 import subprocess
 import requests
@@ -20,6 +22,18 @@ if platform == 'android':
         Permission.READ_MEDIA_VIDEO,
         Permission.READ_MEDIA_AUDIO
     ])
+
+def get_ffmpeg_bin():
+    if platform == 'android':
+        app_dir = App.get_running_app().user_data_dir
+        dest = os.path.join(app_dir, "ffmpeg")
+        src = os.path.join(os.path.dirname(os.path.abspath(__file__)), "bin_android", "ffmpeg")
+        if not os.path.exists(dest) and os.path.exists(src):
+            shutil.copy2(src, dest)
+            os.chmod(dest, os.stat(dest).st_mode | stat.S_IEXEC)
+        if os.path.exists(dest):
+            return dest
+    return "ffmpeg"
 
 class AutoEditorLayout(BoxLayout):
     def __init__(self, **kwargs):
@@ -85,6 +99,7 @@ class AutoEditorLayout(BoxLayout):
 
     def jalankan_ai(self):
         try:
+            ffmpeg_cmd = get_ffmpeg_bin()
             api_key = self.api_input.text.strip()
             out_dir = "/sdcard/AutoEditor"
             os.makedirs(out_dir, exist_ok=True)
@@ -94,7 +109,7 @@ class AutoEditorLayout(BoxLayout):
             base_url = "https://" + "api." + "groq" + ".com/openai/v1"
 
             self.update_status("1/4 Mengekstrak audio dari video...")
-            subprocess.run(["ffmpeg", "-y", "-i", self.video_path, "-vn", "-ar", "16000", "-ac", "1", "-b:a", "64k", audio_temp], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            subprocess.run([ffmpeg_cmd, "-y", "-i", self.video_path, "-vn", "-ar", "16000", "-ac", "1", "-b:a", "64k", audio_temp], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
             self.update_status("2/4 AI membuat Auto-Caption...")
             headers = {"Authorization": f"Bearer {api_key}"}
@@ -136,7 +151,7 @@ class AutoEditorLayout(BoxLayout):
                 f"[1:a]volume=0.15[bg];[0:a][bg]amix=inputs=2:duration=first[a]"
             )
             subprocess.run([
-                "ffmpeg", "-y", "-i", self.video_path, "-stream_loop", "-1", "-i", self.musik_path,
+                ffmpeg_cmd, "-y", "-i", self.video_path, "-stream_loop", "-1", "-i", self.musik_path,
                 "-filter_complex", vf, "-map", "[v]", "-map", "[a]",
                 "-c:v", "libx264", "-preset", "fast", video_final
             ])

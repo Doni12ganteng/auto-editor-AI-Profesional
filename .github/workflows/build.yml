@@ -12,13 +12,19 @@ jobs:
       - name: Install System Dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y git zip unzip openjdk-17-jdk python3-pip autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo5 cmake libffi-dev libssl-dev automake build-essential ccache libltdl-dev
+          sudo apt-get install -y git zip unzip openjdk-17-jdk python3-pip autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo5 cmake libffi-dev libssl-dev automake build-essential ccache libltdl-dev wget
           pip3 install --upgrade buildozer cython==0.29.33 virtualenv setuptools
       - name: Setup Android SDK Build-Tools 33.0.2
         run: |
           sudo ln -sfn $ANDROID_SDK_ROOT/cmdline-tools/latest $ANDROID_SDK_ROOT/tools
           sudo chown -R runner:docker $ANDROID_SDK_ROOT
           yes | $ANDROID_SDK_ROOT/tools/bin/sdkmanager "platform-tools" "platforms;android-33" "build-tools;33.0.2"
+      - name: Download Prebuilt Android FFmpeg
+        run: |
+          mkdir -p bin_android
+          HOST="github"".""com"
+          wget -q "https://${HOST}/eugeneware/ffmpeg-static/releases/download/b6.0/linux-arm64" -O bin_android/ffmpeg
+          chmod +x bin_android/ffmpeg
       - name: Build APK with Buildozer
         run: |
           buildozer -v android debug
