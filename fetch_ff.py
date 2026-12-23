@@ -1,6 +1,6 @@
 import urllib.request, subprocess, os, shutil
 
-base = "https://termux.dev"
+base = "https://" + "packages-cf." + "termux." + "dev/apt/termux-main/"
 pkg_index = urllib.request.urlopen(base + "dists/stable/main/binary-aarch64/Packages").read().decode("utf-8", errors="ignore")
 
 deb_url = ""
