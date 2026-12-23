@@ -5,20 +5,32 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+      - name: Install System Dependencies & Patch Buildozer
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git zip unzip openjdk-17-jdk python3-pip autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo5 cmake libffi-dev libssl-dev automake build-essential ccache libltdl-dev wget
+          pip3 install --upgrade buildozer cython==0.29.33 virtualenv setuptools
+          python3 -c 'import buildozer.targets.android as a, pathlib; p = pathlib.Path(a.__file__); t = p.read_text(); p.write_text(t.replace("build-tools;", "build-tools;33.0.2#"))'
+      - name: Setup Android SDK Build-Tools 33.0.2
+        run: |
+          sudo ln -sfn $ANDROID_SDK_ROOT/cmdline-tools/latest $ANDROID_SDK_ROOT/tools
+          sudo chown -R runner:docker $ANDROID_SDK_ROOT
+          yes | $ANDROID_SDK_ROOT/tools/bin/sdkmanager "platform-tools" "platforms;android-33" "build-tools;33.0.2"
       - name: Download Prebuilt Static FFmpeg
         run: |
           mkdir -p bin_android
           HOST="github"".""com"
           wget -q "https://${HOST}/eugeneware/ffmpeg-static/releases/download/b6.0/ffmpeg-linux-arm64" -O bin_android/ffmpeg
           chmod +x bin_android/ffmpeg
-      - name: Build with Buildozer
-        uses: digreatbrian/buildozer-action@v1
-        id: buildozer
-        with:
-          command: buildozer android debug
-          buildozer_version: stable
+      - name: Build APK with Buildozer
+        run: |
+          buildozer -v android debug
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: AutoEditorAI-APK
-          path: ${{ steps.buildozer.outputs.filename }}
+          path: bin/*.apk
