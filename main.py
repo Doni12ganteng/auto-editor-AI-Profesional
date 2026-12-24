@@ -73,7 +73,7 @@ def main(page: ft.Page):
     hook_input = ft.TextField(label="Judul Hook Manual (Kosong = AI Otomatis)")
     txt_video = ft.Text("Video: Belum dipilih", color="grey")
     txt_musik = ft.Text("Musik/Video Latar: Opsional (Kosong = Tanpa Musik)", color="grey")
-    txt_status = ft.Text("Status: Siap digunakan (v11 - Foto JJ)", size=15, weight="bold")
+    txt_status = ft.Text("Status: Siap digunakan (v12 - Fast Photo)", size=15, weight="bold")
     progress = ft.ProgressBar(visible=False)
 
     def on_video_picked(e: ft.FilePickerResultEvent):
@@ -202,7 +202,7 @@ def main(page: ft.Page):
                 segs = []
                 for idx, fp in enumerate(state["fotos"]):
                     so = os.path.join(WORK_DIR, f"fseg_{idx}.mp4")
-                    subprocess.run(ff_prefix + ["-y", "-loop", "1", "-t", str(dur_f), "-i", fp, "-vf", "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1", "-r", "30", "-c:v", "mpeg4", "-q:v", "3", so], capture_output=True)
+                    subprocess.run(ff_prefix + ["-y", "-framerate", "1", "-loop", "1", "-t", str(dur_f), "-i", fp, "-vf", "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1", "-r", "30", "-c:v", "mpeg4", "-q:v", "3", so], capture_output=True)
                     if os.path.exists(so): segs.append(so)
                 if segs:
                     ltxt = os.path.join(WORK_DIR, "flist.txt")
