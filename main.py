@@ -72,7 +72,7 @@ def main(page: ft.Page):
     hook_input = ft.TextField(label="Judul Hook Manual (Kosong = AI Otomatis)")
     txt_video = ft.Text("Video: Belum dipilih", color="grey")
     txt_musik = ft.Text("Musik/Video Latar: Opsional (Kosong = Tanpa Musik)", color="grey")
-    txt_status = ft.Text("Status: Siap digunakan (v9)", size=15, weight="bold")
+    txt_status = ft.Text("Status: Siap digunakan (v10)", size=15, weight="bold")
     progress = ft.ProgressBar(visible=False)
 
     def on_video_picked(e: ft.FilePickerResultEvent):
@@ -111,14 +111,36 @@ def main(page: ft.Page):
             if os.path.exists(audio_temp): os.remove(audio_temp)
             if yt_input.value.strip():
                 set_status("0/4 Mengunduh Video YouTube via AI Clipper...")
-                import yt_dlp
                 yt_url = yt_input.value.strip()
+                if not yt_url.startswith("http"):
+                    yt_url = "https://" + yt_url
                 yt_raw = os.path.join(WORK_DIR, "yt_download.mp4")
                 yt_clip = os.path.join(WORK_DIR, "yt_clip_45s.mp4")
                 if os.path.exists(yt_raw): os.remove(yt_raw)
-                ydl_opts = {"outtmpl": yt_raw, "quiet": True, "no_warnings": True, "nocheckcertificate": True, "extractor_args": {"youtube": {"player_client": ["tv_embedded", "android", "web"]}}}
-                with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-                    ydl.download([yt_url])
+                for api_ep in ["https://" + "api.cobalt.tools/", "https://" + "https://kwiatekmiki.com"]:
+                    try:
+                        req_c = urllib.request.Request(
+                            api_ep,
+                            data=json.dumps({"url": yt_url, "videoQuality": "720"}).encode("utf-8"),
+                            headers={"Accept": "application/json", "Content-Type": "application/json", "User-Agent": "Mozilla/5.0"}
+                        )
+                        with urllib.request.urlopen(req_c, timeout=20) as resp_c:
+                            cdata = json.loads(resp_c.read().decode("utf-8"))
+                            dl_link = cdata.get("url")
+                            if dl_link:
+                                urllib.request.urlretrieve(dl_link, yt_raw)
+                                break
+                    except Exception:
+                        pass
+                if not os.path.exists(yt_raw) or os.path.getsize(yt_raw) < 10000:
+                    try:
+                        import yt_dlp
+                        ydl_opts = {"outtmpl": yt_raw, "quiet": True, "no_warnings": True, "nocheckcertificate": True, "extractor_args": {"youtube": {"player_client": ["tv", "mweb"]}}}
+                        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                            ydl.download([yt_url])
+                    except Exception as e_yt:
+                        set_status(f"YouTube memblokir link ini. Solusi cepat: unduh videonya dulu ke Galeri lalu pilih di Tombol 1! ({str(e_yt)[:60]})", loading=False)
+                        return
                 if not os.path.exists(yt_raw):
                     set_status("Gagal mengunduh video dari Link YouTube.", loading=False)
                     return
@@ -227,6 +249,6 @@ def main(page: ft.Page):
         ]
     )
     btn_mulai = ft.ElevatedButton("3. MULAI EDIT OTOMATIS AI", on_click=mulai_klik, bgcolor="green", color="white", height=55)
-    page.add(ft.Text("AUTO-EDITOR CLIPPER AI", size=24, weight="bold"), api_input, yt_input, preset_dropdown, hook_input, ft.ElevatedButton("1. PILIH VIDEO MENTAH", on_click=lambda _: picker_video.pick_files(allow_multiple=False)), txt_video, ft.ElevatedButton("2. PILIH MUSIK / VIDEO LATAR (OPSIONAL)", on_click=lambda _: picker_musik.pick_files(allow_multiple=False)), txt_musik, btn_mulai, progress, txt_status)
+    page.add(ft.ListView(expand=True, spacing=10, controls=[ft.Text("AUTO-EDITOR CLIPPER AI", size=24, weight="bold"), api_input, yt_input, preset_dropdown, hook_input, ft.ElevatedButton("1. PILIH VIDEO MENTAH", on_click=lambda _: picker_video.pick_files(allow_multiple=False)), txt_video, ft.ElevatedButton("2. PILIH MUSIK / VIDEO LATAR (OPSIONAL)", on_click=lambda _: picker_musik.pick_files(allow_multiple=False)), txt_musik, btn_mulai, progress, txt_status]))
 
 ft.app(target=main)
