@@ -72,7 +72,7 @@ def main(page: ft.Page):
     hook_input = ft.TextField(label="Judul Hook Manual (Kosong = AI Otomatis)")
     txt_video = ft.Text("Video: Belum dipilih", color="grey")
     txt_musik = ft.Text("Musik/Video Latar: Opsional (Kosong = Tanpa Musik)", color="grey")
-    txt_status = ft.Text("Status: Siap digunakan (v7)", size=15, weight="bold")
+    txt_status = ft.Text("Status: Siap digunakan (v9)", size=15, weight="bold")
     progress = ft.ProgressBar(visible=False)
 
     def on_video_picked(e: ft.FilePickerResultEvent):
@@ -116,7 +116,7 @@ def main(page: ft.Page):
                 yt_raw = os.path.join(WORK_DIR, "yt_download.mp4")
                 yt_clip = os.path.join(WORK_DIR, "yt_clip_45s.mp4")
                 if os.path.exists(yt_raw): os.remove(yt_raw)
-                ydl_opts = {"format": "18/best[ext=mp4]/best", "outtmpl": yt_raw, "quiet": True, "no_warnings": True, "nocheckcertificate": True}
+                ydl_opts = {"outtmpl": yt_raw, "quiet": True, "no_warnings": True, "nocheckcertificate": True, "extractor_args": {"youtube": {"player_client": ["tv_embedded", "android", "web"]}}}
                 with yt_dlp.YoutubeDL(ydl_opts) as ydl:
                     ydl.download([yt_url])
                 if not os.path.exists(yt_raw):
