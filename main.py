@@ -139,9 +139,9 @@ def main(page: ft.Page):
             v_filter = "[0:v]crop=ih*9/16:ih,scale=1080:1920[v]"
             if state["musik"] and os.path.exists(state["musik"]):
                 cek_a = subprocess.run(ff_prefix + ["-i", state["video"]], capture_output=True, text=True).stderr
-            has_audio = "Audio:" in cek_a
-            a_filter = "[1:a]volume=0.25[bg];[0:a][bg]amix=inputs=2:duration=first[a]" if has_audio else "[1:a]volume=0.25[a]"
-            cmd = ff_prefix + ["-y", "-i", state["video"], "-stream_loop", "-1", "-vn", "-i", state["musik"], "-filter_complex", f"{v_filter};{a_filter}", "-map", "[v]", "-map", "[a]", "-c:v", "mpeg4", "-q:v", "3", "-c:a", "aac", "-b:a", "128k", temp_out]
+                has_audio = "Audio:" in cek_a
+                a_filter = "[1:a]volume=0.25[bg];[0:a][bg]amix=inputs=2:duration=first[a]" if has_audio else "[1:a]volume=0.25[a]"
+                cmd = ff_prefix + ["-y", "-i", state["video"], "-stream_loop", "-1", "-vn", "-i", state["musik"], "-filter_complex", f"{v_filter};{a_filter}", "-map", "[v]", "-map", "[a]", "-c:v", "mpeg4", "-q:v", "3", "-c:a", "aac", "-b:a", "128k", temp_out]
             else:
                 cmd = ff_prefix + ["-y", "-i", state["video"], "-filter_complex", v_filter, "-map", "[v]", "-map", "0:a?", "-c:v", "mpeg4", "-q:v", "3", "-c:a", "aac", "-b:a", "128k", temp_out]
             r2 = subprocess.run(cmd, capture_output=True, text=True)
