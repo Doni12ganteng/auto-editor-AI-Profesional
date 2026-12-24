@@ -122,7 +122,23 @@ def main(page: ft.Page):
                 if not os.path.exists(yt_raw):
                     set_status("Gagal mengunduh video dari Link YouTube.", loading=False)
                     return
-                subprocess.run(ff_prefix + ["-y", "-ss", "00:00:15", "-t", "45", "-i", yt_raw, "-c", "copy", yt_clip], capture_output=True)
+                set_status("0.2/4 AI Mencari Poin Terbaik dari Video YouTube...")
+                yt_aud = os.path.join(WORK_DIR, "yt_full_aud.wav")
+                subprocess.run(ff_prefix + ["-y", "-i", yt_raw, "-vn", "-ar", "16000", "-ac", "1", "-t", "300", yt_aud], capture_output=True)
+                start_sec = 15
+                if os.path.exists(yt_aud) and os.path.getsize(yt_aud) > 1000:
+                    try:
+                        w_data = kirim_audio_groq(f"https://groq.com", api_key, yt_aud)
+                        segs = w_data.get("segments", [])
+                        ringkas_seg = "\n".join([f"[{int(s['start'])}s] {s['text']}" for s in segs[:60]])
+                        if ringkas_seg:
+                            prompt_clip = f"Pilih 1 detik mulai (angka saja) dari transkrip berikut yang paling viral/berbobot untuk klip 20 detik:\n{ringkas_seg}\nJawab HANYA angkanya saja."
+                            res_c = kirim_chat_groq("https://groq.com", api_key, {"model": "llama-3.1-8b-instant", "messages": [{"role": "user", "content": prompt_clip}]})
+                            angka = "".join(filter(str.isdigit, res_c["choices"][0]["message"]["content"].strip()))
+                            if angka: start_sec = int(angka)
+                    except Exception:
+                        pass
+                subprocess.run(ff_prefix + ["-y", "-ss", str(start_sec), "-t", "20", "-i", yt_raw, "-c", "copy", yt_clip], capture_output=True)
                 state["video"] = yt_clip if os.path.exists(yt_clip) else yt_raw
             set_status("1/4 Mengekstrak audio dari video...")
             subprocess.run(ff_prefix + ["-y", "-i", state["video"], "-vn", "-ar", "16000", "-ac", "1", "-c:a", "pcm_s16le", audio_temp], capture_output=True, text=True)
