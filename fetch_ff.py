@@ -1,35 +1,31 @@
-import urllib.request, zipfile, os
+import urllib.request, tarfile, subprocess, os, glob
 
 os.makedirs("assets", exist_ok=True)
-# Ambil biner ffmpeg kompilasi NDK Android resmi (ARM64 Bionic, alignment 64)
-url = "https://" + "github." + "com/Aspect-build/ffmpeg-android/releases/download/4.4/ffmpeg-4.4-android-arm64.zip"
-url2 = "https://" + "github." + "com/nicholasgordon/ffmpeg-android-prebuilt/releases/download/v4.4.1/ffmpeg-arm64-v8a.zip"
-url3 = "https://" + "github." + "com/Khang-NT/ffmpeg-binary-android/releases/download/0.0.3/ffmpeg-arm64-v8a"
+url = "https://" + "ffmpeg." + "org/releases/ffmpeg-6.1.1.tar.xz"
+req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+with urllib.request.urlopen(req, timeout=180) as r, open("ffmpeg-src.tar.xz", "wb") as f:
+    f.write(r.read())
 
-out_so = "assets/libffmpeg.so"
-sukses = False
+with tarfile.open("ffmpeg-src.tar.xz", "r:xz") as tar:
+    tar.extractall(".")
 
-for u in [url, url2]:
-    try:
-        req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"})
-        with urllib.request.urlopen(req, timeout=60) as r, open("ff.zip", "wb") as f:
-            f.write(r.read())
-        with zipfile.ZipFile("ff.zip", "r") as z:
-            for name in z.namelist():
-                if name.endswith("ffmpeg"):
-                    with open(out_so, "wb") as out_f:
-                        out_f.write(z.read(name))
-                    sukses = True
-                    break
-        if sukses:
-            break
-    except Exception:
-        pass
+ndk = sorted(glob.glob("/usr/local/lib/android/sdk/ndk/*"))[-1]
+cc = f"{ndk}/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang"
+cxx = f"{ndk}/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang++"
+ar = f"{ndk}/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar"
+ranlib = f"{ndk}/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ranlib"
+strip = f"{ndk}/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip"
 
-if not sukses:
-    req = urllib.request.Request(url3, headers={"User-Agent": "Mozilla/5.0"})
-    with urllib.request.urlopen(req, timeout=60) as r, open(out_so, "wb") as f:
-        f.write(r.read())
-
-os.chmod(out_so, 0o755)
-print("Ukuran NDK libffmpeg.so:", os.path.getsize(out_so))
+cmd = [
+    "./configure", "--target-os=android", "--arch=aarch64", "--cpu=armv8-a",
+    "--enable-cross-compile", f"--cc={cc}", f"--cxx={cxx}", f"--ar={ar}", f"--ranlib={ranlib}", f"--strip={strip}",
+    "--enable-static", "--disable-shared", "--disable-doc", "--disable-debug",
+    "--disable-ffplay", "--disable-ffprobe", "--disable-asm",
+    "--extra-ldflags=-static-libgcc -Wl,-z,max-page-size=16384"
+]
+subprocess.run(cmd, cwd="ffmpeg-6.1.1", check=True)
+subprocess.run(["make", "-j4"], cwd="ffmpeg-6.1.1", check=True)
+subprocess.run([strip, "ffmpeg-6.1.1/ffmpeg"], check=True)
+os.replace("ffmpeg-6.1.1/ffmpeg", "assets/libffmpeg.so")
+os.chmod("assets/libffmpeg.so", 0o755)
+print("Sukses compile NDK libffmpeg.so:", os.path.getsize("assets/libffmpeg.so"))
