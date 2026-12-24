@@ -116,7 +116,7 @@ def main(page: ft.Page):
                 yt_raw = os.path.join(WORK_DIR, "yt_download.mp4")
                 yt_clip = os.path.join(WORK_DIR, "yt_clip_45s.mp4")
                 if os.path.exists(yt_raw): os.remove(yt_raw)
-                ydl_opts = {"format": "best[ext=mp4][height<=720]/best[ext=mp4]/best", "outtmpl": yt_raw, "quiet": True, "no_warnings": True, "extractor_args": {"youtube": {"player_client": ["android", "ios"]}}}
+                ydl_opts = {"format": "18/best[ext=mp4]/best", "outtmpl": yt_raw, "quiet": True, "no_warnings": True, "nocheckcertificate": True}
                 with yt_dlp.YoutubeDL(ydl_opts) as ydl:
                     ydl.download([yt_url])
                 if not os.path.exists(yt_raw):
