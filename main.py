@@ -44,7 +44,7 @@ def kirim_audio_groq(url, api_key, audio_path):
         parts.append(f"--{boundary}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n".encode())
     with open(audio_path, "rb") as f:
         audio_bytes = f.read()
-    parts.append(f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"audio.m4a\"\r\nContent-Type: audio/mp4\r\n\r\n".encode())
+    parts.append(f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"audio.wav\"\r\nContent-Type: audio/wav\r\n\r\n".encode())
     parts.append(audio_bytes)
     parts.append(f"\r\n--{boundary}--\r\n".encode())
     req = urllib.request.Request(url, data=b"".join(parts), method="POST")
@@ -105,13 +105,13 @@ def main(page: ft.Page):
             save_api_key(api_key)
 
             stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-            audio_temp = os.path.join(WORK_DIR, "temp_audio.m4a")
+            audio_temp = os.path.join(WORK_DIR, "temp_audio.wav")
             srt_temp = os.path.join(WORK_DIR, f"subtitel_{stamp}.srt")
             temp_out = os.path.join(WORK_DIR, f"hasil_ai_{stamp}.mp4")
             base_url = "https://groq.com"
 
             set_status("1/4 Mengekstrak audio (AAC) dari video...")
-            r1 = subprocess.run(ff_prefix + ["-y", "-i", state["video"], "-vn", "-ar", "16000", "-ac", "1", "-c:a", "aac", "-b:a", "64k", audio_temp], capture_output=True, text=True)
+            r1 = subprocess.run(ff_prefix + ["-y", "-i", state["video"], "-vn", "-ar", "16000", "-ac", "1", "-c:a", "pcm_s16le", audio_temp], capture_output=True, text=True)
             if not os.path.exists(audio_temp) or os.path.getsize(audio_temp) == 0:
                 set_status(f"FFmpeg gagal ekstrak ({r1.returncode}): {r1.stderr[-150:]}", loading=False)
                 return
