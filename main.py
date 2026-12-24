@@ -109,6 +109,21 @@ def main(page: ft.Page):
             temp_out = os.path.join(WORK_DIR, f"hasil_ai_{stamp}.mp4")
             base_url = "https://" + "api" + chr(46) + "groq" + chr(46) + "com/openai/v1"
             if os.path.exists(audio_temp): os.remove(audio_temp)
+            if yt_input.value.strip():
+                set_status("0/4 Mengunduh Video YouTube via AI Clipper...")
+                import yt_dlp
+                yt_url = yt_input.value.strip()
+                yt_raw = os.path.join(WORK_DIR, "yt_download.mp4")
+                yt_clip = os.path.join(WORK_DIR, "yt_clip_45s.mp4")
+                if os.path.exists(yt_raw): os.remove(yt_raw)
+                ydl_opts = {"format": "mp4[height<=720]/best[ext=mp4]/best", "outtmpl": yt_raw, "quiet": True, "no_warnings": True}
+                with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                    ydl.download([yt_url])
+                if not os.path.exists(yt_raw):
+                    set_status("Gagal mengunduh video dari Link YouTube.", loading=False)
+                    return
+                subprocess.run(ff_prefix + ["-y", "-ss", "00:00:15", "-t", "45", "-i", yt_raw, "-c", "copy", yt_clip], capture_output=True)
+                state["video"] = yt_clip if os.path.exists(yt_clip) else yt_raw
             set_status("1/4 Mengekstrak audio dari video...")
             subprocess.run(ff_prefix + ["-y", "-i", state["video"], "-vn", "-ar", "16000", "-ac", "1", "-c:a", "pcm_s16le", audio_temp], capture_output=True, text=True)
             transkrip_teks = ""
@@ -136,8 +151,15 @@ def main(page: ft.Page):
                 except Exception:
                     judul_hook = "TONTON SAMPAI HABIS"
             set_status("4/4 Merender Video 9:16 + Mixing Musik...")
-            jj_zoom = "scale=1240:2200,crop=1080:1920:'(iw-1080)/2+sin(t*14)*24':'(ih-1920)/2+cos(t*14)*24'"
-            v_filter = f"[0:v]crop=ih*9/16:ih,{jj_zoom}[base];color=c=white@0.35:s=1080x1920[fl];[base][fl]overlay=shortest=1:enable='lt(mod(t\,0.6)\,0.07)'[v]"
+            gaya = preset_dropdown.value
+            if gaya == "AM Jedag-Jedug Bounce":
+                v_filter = "[0:v]crop=ih*9/16:ih,scale=1280:2276,crop=1080:1920:'(iw-1080)/2+sin(t*16)*28*exp(-mod(t\,0.5)*6)':'(ih-1920)/2+cos(t*16)*28*exp(-mod(t\,0.5)*6)'[base];color=c=white@0.42:s=1080x1920[fl];[base][fl]overlay=shortest=1:enable='lt(mod(t\,0.5)\,0.06)'[v]"
+            elif gaya == "CapCut Smooth Cinematic":
+                v_filter = "[0:v]crop=ih*9/16:ih,scale=1220:2168,crop=1080:1920:'(iw-1080)/2':'(ih-1920)/2'[base];color=c=black:s=1080x220[bar];[base][bar]overlay=0:0:shortest=1[b1];[b1][bar]overlay=0:1700:shortest=1[v]"
+            elif gaya == "TikTok Viral Neon Frame":
+                v_filter = "[0:v]crop=ih*9/16:ih,scale=1020:1820,pad=1080:1920:30:50:color=0x00FFCC[base];color=c=white@0.25:s=1080x1920[fl];[base][fl]overlay=shortest=1:enable='lt(mod(t\,0.75)\,0.05)'[v]"
+            else:
+                v_filter = "[0:v]crop=ih*9/16:ih,scale=1080:1920[v]"
             if state["musik"] and os.path.exists(state["musik"]):
                 cek_a = subprocess.run(ff_prefix + ["-i", state["video"]], capture_output=True, text=True).stderr
                 has_audio = "Audio:" in cek_a
@@ -170,14 +192,25 @@ def main(page: ft.Page):
         if not api_input.value.strip():
             set_status("Masukkan API Key Groq dulu!", loading=False)
             return
-        if not state["video"]:
-            set_status("Pilih Video Mentah dulu!", loading=False)
+        if not state["video"] and not yt_input.value.strip():
+            set_status("Pilih Video Mentah atau Tempel Link YouTube dulu!", loading=False)
             return
         btn_mulai.disabled = True
         page.update()
         threading.Thread(target=proses_thread, daemon=True).start()
 
+    yt_input = ft.TextField(label="Link YouTube (Opsional - Auto Download & Clip)", hint_text="https://youtu.be...", border_color="red")
+    preset_dropdown = ft.Dropdown(
+        label="Pilih Template / Preset Editor",
+        value="AM Jedag-Jedug Bounce",
+        options=[
+            ft.dropdown.Option("AM Jedag-Jedug Bounce"),
+            ft.dropdown.Option("CapCut Smooth Cinematic"),
+            ft.dropdown.Option("TikTok Viral Neon Frame"),
+            ft.dropdown.Option("Clean HD 9:16"),
+        ]
+    )
     btn_mulai = ft.ElevatedButton("3. MULAI EDIT OTOMATIS AI", on_click=mulai_klik, bgcolor="green", color="white", height=55)
-    page.add(ft.Text("AUTO-EDITOR CLIPPER AI", size=24, weight="bold"), api_input, hook_input, ft.ElevatedButton("1. PILIH VIDEO MENTAH", on_click=lambda _: picker_video.pick_files(allow_multiple=False)), txt_video, ft.ElevatedButton("2. PILIH MUSIK / VIDEO LATAR (OPSIONAL)", on_click=lambda _: picker_musik.pick_files(allow_multiple=False)), txt_musik, btn_mulai, progress, txt_status)
+    page.add(ft.Text("AUTO-EDITOR CLIPPER AI", size=24, weight="bold"), api_input, yt_input, preset_dropdown, hook_input, ft.ElevatedButton("1. PILIH VIDEO MENTAH", on_click=lambda _: picker_video.pick_files(allow_multiple=False)), txt_video, ft.ElevatedButton("2. PILIH MUSIK / VIDEO LATAR (OPSIONAL)", on_click=lambda _: picker_musik.pick_files(allow_multiple=False)), txt_musik, btn_mulai, progress, txt_status)
 
 ft.app(target=main)
