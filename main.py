@@ -72,7 +72,7 @@ def main(page: ft.Page):
     hook_input = ft.TextField(label="Judul Hook Manual (Kosong = AI Otomatis)")
     txt_video = ft.Text("Video: Belum dipilih", color="grey")
     txt_musik = ft.Text("Musik/Video Latar: Opsional (Kosong = Tanpa Musik)", color="grey")
-    txt_status = ft.Text("Status: Siap digunakan (v6)", size=15, weight="bold")
+    txt_status = ft.Text("Status: Siap digunakan (v7)", size=15, weight="bold")
     progress = ft.ProgressBar(visible=False)
 
     def on_video_picked(e: ft.FilePickerResultEvent):
@@ -103,77 +103,59 @@ def main(page: ft.Page):
             ff_prefix = get_ffmpeg_cmd()
             api_key = api_input.value.strip()
             save_api_key(api_key)
-
             stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
             audio_temp = os.path.join(WORK_DIR, "temp_audio.wav")
             srt_temp = os.path.join(WORK_DIR, f"subtitel_{stamp}.srt")
             temp_out = os.path.join(WORK_DIR, f"hasil_ai_{stamp}.mp4")
-            base_url = "https://groq.com"
-
-            set_status("1/4 Mengekstrak audio (AAC) dari video...")
-            r1 = subprocess.run(ff_prefix + ["-y", "-i", state["video"], "-vn", "-ar", "16000", "-ac", "1", "-c:a", "pcm_s16le", audio_temp], capture_output=True, text=True)
-            if not os.path.exists(audio_temp) or os.path.getsize(audio_temp) == 0:
-                set_status(f"FFmpeg gagal ekstrak ({r1.returncode}): {r1.stderr[-150:]}", loading=False)
-                return
-
-            set_status("2/4 AI membuat Auto-Caption (SRT)...")
-            data_json = kirim_audio_groq(f"{base_url}/audio/transcriptions", api_key, audio_temp)
-
-            def fmt(d):
-                j, m, s = int(d // 3600), int((d % 3600) // 60), d % 60
-                return f"{j:02d}:{m:02d}:{s:06.3f}".replace(".", ",")
-
-            with open(srt_temp, "w", encoding="utf-8") as f:
-                for i, seg in enumerate(data_json.get("segments", []), 1):
-                    f.write(f"{i}\n{fmt(seg['start'])} --> {fmt(seg['end'])}\n{seg['text'].strip().upper()}\n\n")
-
+            base_url = "https://" + "api" + chr(46) + "groq" + chr(46) + "com/openai/v1"
+            if os.path.exists(audio_temp): os.remove(audio_temp)
+            set_status("1/4 Mengekstrak audio dari video...")
+            subprocess.run(ff_prefix + ["-y", "-i", state["video"], "-vn", "-ar", "16000", "-ac", "1", "-c:a", "pcm_s16le", audio_temp], capture_output=True, text=True)
+            transkrip_teks = ""
+            if os.path.exists(audio_temp) and os.path.getsize(audio_temp) > 1000:
+                set_status("2/4 AI membuat Auto-Caption...")
+                try:
+                    data_json = kirim_audio_groq(f"{base_url}/audio/transcriptions", api_key, audio_temp)
+                    transkrip_teks = data_json.get("text", "")
+                    def fmt(d):
+                        j, m, s = int(d // 3600), int((d % 3600) // 60), d % 60
+                        return f"{j:02d}:{m:02d}:{s:06.3f}".replace(".", ",")
+                    with open(srt_temp, "w", encoding="utf-8") as f:
+                        for i, seg in enumerate(data_json.get("segments", []), 1):
+                            f.write(f"{i}\n{fmt(seg['start'])} --> {fmt(seg['end'])}\n{seg['text'].strip().upper()}\n\n")
+                except Exception as we:
+                    set_status(f"2/4 Catatan Whisper ({we}), lanjut render...")
             judul_hook = hook_input.value.strip().upper()
             if not judul_hook:
                 set_status("3/4 AI membuat Judul Hook...")
-                payload = {
-                    "model": "llama-3.1-8b-instant",
-                    "messages": [
-                        {"role": "system", "content": "Buat judul hook TikTok super singkat (maksimal 4 kata, huruf kapital semua, tanpa tanda kutip atau simbol) berdasarkan transkrip:"},
-                        {"role": "user", "content": data_json.get("text", "")[:1000]}
-                    ]
-                }
-                res_h = kirim_chat_groq(f"{base_url}/chat/completions", api_key, payload)
-                judul_hook = res_h["choices"][0]["message"]["content"].strip().replace("'", "").replace('"', '')
-
+                try:
+                    sumber = transkrip_teks[:1000] if transkrip_teks.strip() else os.path.basename(state["video"])
+                    payload = {"model": "llama-3.1-8b-instant", "messages": [{"role": "system", "content": "Buat judul hook TikTok super singkat (maksimal 4 kata, huruf kapital semua, tanpa tanda kutip) berdasarkan:"}, {"role": "user", "content": sumber}]}
+                    res_h = kirim_chat_groq(f"{base_url}/chat/completions", api_key, payload)
+                    judul_hook = res_h["choices"][0]["message"]["content"].strip().replace("'", "").replace('"', "")
+                except Exception:
+                    judul_hook = "TONTON SAMPAI HABIS"
             set_status("4/4 Merender Video 9:16 + Mixing Musik...")
             v_filter = "[0:v]crop=ih*9/16:ih,scale=1080:1920[v]"
-
             if state["musik"] and os.path.exists(state["musik"]):
-                cmd = ff_prefix + [
-                    "-y", "-i", state["video"], "-stream_loop", "-1", "-vn", "-i", state["musik"],
-                    "-filter_complex", f"{v_filter};[1:a]volume=0.15[bg];[0:a][bg]amix=inputs=2:duration=first[a]",
-                    "-map", "[v]", "-map", "[a]", "-c:v", "mpeg4", "-q:v", "3", "-c:a", "aac", "-b:a", "128k", temp_out
-                ]
+                cmd = ff_prefix + ["-y", "-i", state["video"], "-stream_loop", "-1", "-vn", "-i", state["musik"], "-filter_complex", f"{v_filter};[1:a]volume=0.25[bg];[0:a?][bg]amix=inputs=2:duration=first[a]", "-map", "[v]", "-map", "[a]", "-c:v", "mpeg4", "-q:v", "3", "-c:a", "aac", "-b:a", "128k", temp_out]
             else:
-                cmd = ff_prefix + [
-                    "-y", "-i", state["video"],
-                    "-filter_complex", v_filter,
-                    "-map", "[v]", "-map", "0:a?", "-c:v", "mpeg4", "-q:v", "3", "-c:a", "aac", "-b:a", "128k", temp_out
-                ]
-
+                cmd = ff_prefix + ["-y", "-i", state["video"], "-filter_complex", v_filter, "-map", "[v]", "-map", "0:a?", "-c:v", "mpeg4", "-q:v", "3", "-c:a", "aac", "-b:a", "128k", temp_out]
             r2 = subprocess.run(cmd, capture_output=True, text=True)
             if not os.path.exists(temp_out) or os.path.getsize(temp_out) == 0:
                 set_status(f"FFmpeg gagal render ({r2.returncode}): {r2.stderr[-150:]}", loading=False)
                 return
-
             final_path = temp_out
             for folder in ["/sdcard/AutoEditor", "/sdcard/Download"]:
                 try:
                     os.makedirs(folder, exist_ok=True)
                     dest = os.path.join(folder, f"hasil_ai_{stamp}.mp4")
                     shutil.copy2(temp_out, dest)
-                    shutil.copy2(srt_temp, os.path.join(folder, f"subtitel_{stamp}.srt"))
+                    if os.path.exists(srt_temp): shutil.copy2(srt_temp, os.path.join(folder, f"subtitel_{stamp}.srt"))
                     final_path = dest
                     break
-                except Exception:
-                    pass
-
-            set_status(f"SELESAI!\nHook AI: {judul_hook}\nVideo & SRT tersimpan di:\n{final_path}", loading=False)
+                except Exception: pass
+            set_status(f"SELESAI!\nHook AI: {judul_hook}\nTersimpan di:\n{final_path}", loading=False)
         except Exception as e:
             set_status(f"Error: {str(e)}", loading=False)
         finally:
@@ -192,13 +174,6 @@ def main(page: ft.Page):
         threading.Thread(target=proses_thread, daemon=True).start()
 
     btn_mulai = ft.ElevatedButton("3. MULAI EDIT OTOMATIS AI", on_click=mulai_klik, bgcolor="green", color="white", height=55)
-    page.add(
-        ft.Text("AUTO-EDITOR CLIPPER AI", size=24, weight="bold"),
-        api_input, hook_input,
-        ft.ElevatedButton("1. PILIH VIDEO MENTAH", on_click=lambda _: picker_video.pick_files(allow_multiple=False)),
-        txt_video,
-        ft.ElevatedButton("2. PILIH MUSIK / VIDEO LATAR (OPSIONAL)", on_click=lambda _: picker_musik.pick_files(allow_multiple=False)),
-        txt_musik, btn_mulai, progress, txt_status
-    )
+    page.add(ft.Text("AUTO-EDITOR CLIPPER AI", size=24, weight="bold"), api_input, hook_input, ft.ElevatedButton("1. PILIH VIDEO MENTAH", on_click=lambda _: picker_video.pick_files(allow_multiple=False)), txt_video, ft.ElevatedButton("2. PILIH MUSIK / VIDEO LATAR (OPSIONAL)", on_click=lambda _: picker_musik.pick_files(allow_multiple=False)), txt_musik, btn_mulai, progress, txt_status)
 
 ft.app(target=main)
