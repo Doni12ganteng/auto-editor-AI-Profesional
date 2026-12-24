@@ -20,7 +20,7 @@ cmd = [
     "./configure", "--target-os=android", "--arch=aarch64", "--cpu=armv8-a",
     "--enable-cross-compile", f"--cc={cc}", f"--cxx={cxx}", f"--ar={ar}", f"--ranlib={ranlib}", f"--strip={strip}",
     "--enable-static", "--disable-shared", "--disable-doc", "--disable-debug",
-    "--disable-ffplay", "--disable-ffprobe", "--disable-asm",
+    "--disable-ffplay", "--disable-ffprobe", "--disable-asm", "--disable-vulkan",
     "--extra-ldflags=-static-libgcc -Wl,-z,max-page-size=16384"
 ]
 subprocess.run(cmd, cwd="ffmpeg-6.1.1", check=True)
