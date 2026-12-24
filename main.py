@@ -136,9 +136,8 @@ def main(page: ft.Page):
                 except Exception:
                     judul_hook = "TONTON SAMPAI HABIS"
             set_status("4/4 Merender Video 9:16 + Mixing Musik...")
-            jj_zoom = "scale=1240:2200,crop=1080:1920:'(iw-1080)/2+sin(t*12)*22':'(ih-1920)/2+cos(t*12)*22'"
-            jj_flash = "eq=brightness='if(lt(mod(t\,0.6)\,0.08)\,0.18\,0.02)':contrast=1.15:saturation=1.28"
-            v_filter = f"[0:v]crop=ih*9/16:ih,{jj_zoom},{jj_flash}[v]"
+            jj_zoom = "scale=1240:2200,crop=1080:1920:'(iw-1080)/2+sin(t*14)*24':'(ih-1920)/2+cos(t*14)*24'"
+            v_filter = f"[0:v]crop=ih*9/16:ih,{jj_zoom}[base];color=c=white@0.35:s=1080x1920[fl];[base][fl]overlay=shortest=1:enable='lt(mod(t\,0.6)\,0.07)'[v]"
             if state["musik"] and os.path.exists(state["musik"]):
                 cek_a = subprocess.run(ff_prefix + ["-i", state["video"]], capture_output=True, text=True).stderr
                 has_audio = "Audio:" in cek_a
