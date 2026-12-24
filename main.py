@@ -44,7 +44,7 @@ def kirim_audio_groq(url, api_key, audio_path):
         parts.append(f"--{boundary}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n".encode())
     with open(audio_path, "rb") as f:
         audio_bytes = f.read()
-    parts.append(f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"audio.mp3\"\r\nContent-Type: audio/mpeg\r\n\r\n".encode())
+    parts.append(f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"audio.m4a\"\r\nContent-Type: audio/mp4\r\n\r\n".encode())
     parts.append(audio_bytes)
     parts.append(f"\r\n--{boundary}--\r\n".encode())
     req = urllib.request.Request(url, data=b"".join(parts), method="POST")
@@ -72,7 +72,7 @@ def main(page: ft.Page):
     hook_input = ft.TextField(label="Judul Hook Manual (Kosong = AI Otomatis)")
     txt_video = ft.Text("Video: Belum dipilih", color="grey")
     txt_musik = ft.Text("Musik/Video Latar: Opsional (Kosong = Tanpa Musik)", color="grey")
-    txt_status = ft.Text("Status: Siap digunakan (v5)", size=15, weight="bold")
+    txt_status = ft.Text("Status: Siap digunakan (v6)", size=15, weight="bold")
     progress = ft.ProgressBar(visible=False)
 
     def on_video_picked(e: ft.FilePickerResultEvent):
@@ -105,25 +105,25 @@ def main(page: ft.Page):
             save_api_key(api_key)
 
             stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-            audio_temp = os.path.join(WORK_DIR, "temp_audio.mp3")
-            srt_path = os.path.join(WORK_DIR, "subtitel.srt")
+            audio_temp = os.path.join(WORK_DIR, "temp_audio.m4a")
+            srt_temp = os.path.join(WORK_DIR, f"subtitel_{stamp}.srt")
             temp_out = os.path.join(WORK_DIR, f"hasil_ai_{stamp}.mp4")
             base_url = "https://" + "api." + "groq" + ".com/openai/v1"
 
-            set_status("1/4 Mengekstrak audio dari video...")
-            r1 = subprocess.run(ff_prefix + ["-y", "-i", state["video"], "-vn", "-ar", "16000", "-ac", "1", "-b:a", "64k", audio_temp], capture_output=True, text=True)
-            if not os.path.exists(audio_temp):
+            set_status("1/4 Mengekstrak audio (AAC) dari video...")
+            r1 = subprocess.run(ff_prefix + ["-y", "-i", state["video"], "-vn", "-ar", "16000", "-ac", "1", "-c:a", "aac", "-b:a", "64k", audio_temp], capture_output=True, text=True)
+            if not os.path.exists(audio_temp) or os.path.getsize(audio_temp) == 0:
                 set_status(f"FFmpeg gagal ekstrak ({r1.returncode}): {r1.stderr[-150:]}", loading=False)
                 return
 
-            set_status("2/4 AI membuat Auto-Caption...")
+            set_status("2/4 AI membuat Auto-Caption (SRT)...")
             data_json = kirim_audio_groq(f"{base_url}/audio/transcriptions", api_key, audio_temp)
 
             def fmt(d):
                 j, m, s = int(d // 3600), int((d % 3600) // 60), d % 60
                 return f"{j:02d}:{m:02d}:{s:06.3f}".replace(".", ",")
 
-            with open(srt_path, "w", encoding="utf-8") as f:
+            with open(srt_temp, "w", encoding="utf-8") as f:
                 for i, seg in enumerate(data_json.get("segments", []), 1):
                     f.write(f"{i}\n{fmt(seg['start'])} --> {fmt(seg['end'])}\n{seg['text'].strip().upper()}\n\n")
 
@@ -140,28 +140,24 @@ def main(page: ft.Page):
                 res_h = kirim_chat_groq(f"{base_url}/chat/completions", api_key, payload)
                 judul_hook = res_h["choices"][0]["message"]["content"].strip().replace("'", "").replace('"', '')
 
-            set_status("4/4 Merender Video 9:16 + Auto-Caption...")
-            v_filter = (
-                f"[0:v]crop=ih*9/16:ih,scale=1080:1920,"
-                f"drawtext=text='{judul_hook}':fontcolor=white:fontsize=55:box=1:boxcolor=black@0.75:boxborderw=20:x=(w-text_w)/2:y=240:enable='between(t,0,5)',"
-                f"subtitles={srt_path}:force_style='Alignment=2,MarginV=65,Fontname=Arial,Fontsize=16,PrimaryColour=&H0000FFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2'[v]"
-            )
+            set_status("4/4 Merender Video 9:16 + Mixing Musik...")
+            v_filter = "[0:v]crop=ih*9/16:ih,scale=1080:1920[v]"
 
             if state["musik"] and os.path.exists(state["musik"]):
                 cmd = ff_prefix + [
                     "-y", "-i", state["video"], "-stream_loop", "-1", "-vn", "-i", state["musik"],
                     "-filter_complex", f"{v_filter};[1:a]volume=0.15[bg];[0:a][bg]amix=inputs=2:duration=first[a]",
-                    "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "fast", temp_out
+                    "-map", "[v]", "-map", "[a]", "-c:v", "mpeg4", "-q:v", "3", "-c:a", "aac", "-b:a", "128k", temp_out
                 ]
             else:
                 cmd = ff_prefix + [
                     "-y", "-i", state["video"],
                     "-filter_complex", v_filter,
-                    "-map", "[v]", "-map", "0:a?", "-c:v", "libx264", "-preset", "fast", temp_out
+                    "-map", "[v]", "-map", "0:a?", "-c:v", "mpeg4", "-q:v", "3", "-c:a", "aac", "-b:a", "128k", temp_out
                 ]
 
             r2 = subprocess.run(cmd, capture_output=True, text=True)
-            if not os.path.exists(temp_out):
+            if not os.path.exists(temp_out) or os.path.getsize(temp_out) == 0:
                 set_status(f"FFmpeg gagal render ({r2.returncode}): {r2.stderr[-150:]}", loading=False)
                 return
 
@@ -171,12 +167,13 @@ def main(page: ft.Page):
                     os.makedirs(folder, exist_ok=True)
                     dest = os.path.join(folder, f"hasil_ai_{stamp}.mp4")
                     shutil.copy2(temp_out, dest)
+                    shutil.copy2(srt_temp, os.path.join(folder, f"subtitel_{stamp}.srt"))
                     final_path = dest
                     break
                 except Exception:
                     pass
 
-            set_status(f"SELESAI! Tersimpan di:\n{final_path}", loading=False)
+            set_status(f"SELESAI!\nHook AI: {judul_hook}\nVideo & SRT tersimpan di:\n{final_path}", loading=False)
         except Exception as e:
             set_status(f"Error: {str(e)}", loading=False)
         finally:
