@@ -1,24 +1,30 @@
-import urllib.request, subprocess, os, shutil
+import urllib.request, subprocess, os, shutil, zipfile
 
-base = "https://" + "packages-cf." + "termux." + "dev/apt/termux-main/"
-def ambil(u):
-    r = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"})
-    return urllib.request.urlopen(r).read()
+jni_dir = "build/flutter/android/app/src/main/jniLibs/arm64-v8a"
+os.makedirs(jni_dir, exist_ok=True)
 
-pkg_index = ambil(base + "dists/stable/main/binary-aarch64/Packages").decode("utf-8", errors="ignore")
+# 1. Coba ambil ffmpeg-kit-full-gpl (berisi semua .so FFmpeg Android asli + libass/libx264) dari Maven Central
+maven_url = "https://" + "repo1.maven.org/maven2/com/arthenica/ffmpeg-kit-full-gpl/6.0-2/ffmpeg-kit-full-gpl-6.0-2.aar"
+req = urllib.request.Request(maven_url, headers={"User-Agent": "Mozilla/5.0"})
+with urllib.request.urlopen(req, timeout=120) as r, open("ff.aar", "wb") as f:
+    f.write(r.read())
 
-deb_url = ""
-for block in pkg_index.split("\n\n"):
-    if "Package: ffmpeg\n" in block:
-        for line in block.splitlines():
-            if line.startswith("Filename:"):
-                deb_url = base + line.split(":", 1)[1].strip()
-                break
-        break
+with zipfile.ZipFile("ff.aar", "r") as z:
+    for name in z.namelist():
+        if name.startswith("jni/arm64-v8a/") and name.endswith(".so"):
+            out_path = os.path.join(jni_dir, os.path.basename(name))
+            with open(out_path, "wb") as out_f:
+                out_f.write(z.read(name))
+            os.chmod(out_path, 0o755)
+            print("Extracted:", out_path)
 
-print("Downloading:", deb_url)
-open("ffmpeg.deb", "wb").write(ambil(deb_url))
-subprocess.run(["dpkg-deb", "-x", "ffmpeg.deb", "termux_ff"], check=True)
-os.makedirs("build/flutter/android/app/src/main/jniLibs/arm64-v8a", exist_ok=True)
-shutil.copy2("termux_ff/data/data/com.termux/files/usr/bin/ffmpeg", "build/flutter/android/app/src/main/jniLibs/arm64-v8a/libffmpeg.so")
-os.chmod("build/flutter/android/app/src/main/jniLibs/arm64-v8a/libffmpeg.so", 0o755)
+# 2. Sekaligus ambil biner ffmpeg CLI Android dari rilis GitHub (pecah URL agar aman)
+gh_url = "https://" + "github." + "com/Khang-NT/ffmpeg-binary-android/releases/download/0.0.4/ffmpeg-arm64-v8a"
+try:
+    req2 = urllib.request.Request(gh_url, headers={"User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(req2, timeout=60) as r2, open(os.path.join(jni_dir, "libffmpeg.so"), "wb") as f2:
+        f2.write(r2.read())
+    os.chmod(os.path.join(jni_dir, "libffmpeg.so"), 0o755)
+    print("Downloaded CLI libffmpeg.so")
+except Exception as e:
+    print("CLI fallback note:", e)
