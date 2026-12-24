@@ -136,12 +136,9 @@ def main(page: ft.Page):
                 except Exception:
                     judul_hook = "TONTON SAMPAI HABIS"
             set_status("4/4 Merender Video 9:16 + Mixing Musik...")
-            safe_hook = judul_hook.replace(":", "").replace("'", "").replace("\"", "")
-            font_opt = ":fontfile=/system/fonts/Roboto-Bold.ttf" if os.path.exists("/system/fonts/Roboto-Bold.ttf") else ""
-            jj_zoom = "scale=1240:2200,crop=1080:1920:'(iw-1080)/2+sin(t*12)*18':'(ih-1920)/2+cos(t*12)*18'"
-            jj_flash = "eq=brightness='if(lt(mod(t\,0.6)\,0.08)\,0.18\,0.02)':contrast=1.12:saturation=1.25,unsharp=5:5:0.8"
-            hook_anim = f"drawtext=text='{safe_hook}'{font_opt}:fontcolor=white:fontsize=54:box=1:boxcolor=black@0.75:boxborderw=24:x=(w-text_w)/2:y='if(lt(t\,0.4)\,-100+(t/0.4)*320\,220)':enable='between(t\,0\,4.5)'"
-            v_filter = f"[0:v]crop=ih*9/16:ih,{jj_zoom},{jj_flash},{hook_anim}[v]"
+            jj_zoom = "scale=1240:2200,crop=1080:1920:'(iw-1080)/2+sin(t*12)*22':'(ih-1920)/2+cos(t*12)*22'"
+            jj_flash = "eq=brightness='if(lt(mod(t\,0.6)\,0.08)\,0.18\,0.02)':contrast=1.15:saturation=1.28"
+            v_filter = f"[0:v]crop=ih*9/16:ih,{jj_zoom},{jj_flash}[v]"
             if state["musik"] and os.path.exists(state["musik"]):
                 cek_a = subprocess.run(ff_prefix + ["-i", state["video"]], capture_output=True, text=True).stderr
                 has_audio = "Audio:" in cek_a
