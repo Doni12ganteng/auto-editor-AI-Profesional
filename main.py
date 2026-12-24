@@ -67,12 +67,13 @@ def main(page: ft.Page):
     page.theme_mode = ft.ThemeMode.DARK
     page.padding = 20
     page.scroll = "auto"
-    state = {"video": "", "musik": ""}
+    state = {"video": "", "musik": "", "fotos": []}
+    txt_foto = ft.Text("Foto JJ: Belum dipilih (Opsional 1-3 Foto)", color="cyan")
     api_input = ft.TextField(label="API Key Groq (Tersimpan Otomatis)", value=load_api_key(), password=True, can_reveal_password=True)
     hook_input = ft.TextField(label="Judul Hook Manual (Kosong = AI Otomatis)")
     txt_video = ft.Text("Video: Belum dipilih", color="grey")
     txt_musik = ft.Text("Musik/Video Latar: Opsional (Kosong = Tanpa Musik)", color="grey")
-    txt_status = ft.Text("Status: Siap digunakan (v10)", size=15, weight="bold")
+    txt_status = ft.Text("Status: Siap digunakan (v11 - Foto JJ)", size=15, weight="bold")
     progress = ft.ProgressBar(visible=False)
 
     def on_video_picked(e: ft.FilePickerResultEvent):
@@ -91,7 +92,13 @@ def main(page: ft.Page):
 
     picker_video = ft.FilePicker(on_result=on_video_picked)
     picker_musik = ft.FilePicker(on_result=on_musik_picked)
-    page.overlay.extend([picker_video, picker_musik])
+    def on_foto_picked(e):
+        if e.files:
+            state["fotos"] = [f.path for f in e.files[:3]]
+            txt_foto.value = f"Foto JJ: {len(state['fotos'])} foto siap"
+            page.update()
+    picker_foto = ft.FilePicker(on_result=on_foto_picked)
+    page.overlay.extend([picker_video, picker_musik, picker_foto])
 
     def set_status(msg, loading=True):
         txt_status.value = msg
@@ -189,8 +196,34 @@ def main(page: ft.Page):
                 except Exception:
                     judul_hook = "TONTON SAMPAI HABIS"
             set_status("4/4 Merender Video 9:16 + Mixing Musik...")
+            if state["fotos"]:
+                set_status("0.5/4 Merakit Foto JJ + Kata-Kata...")
+                dur_f = max(2.5, 12.0 / len(state["fotos"]))
+                segs = []
+                for idx, fp in enumerate(state["fotos"]):
+                    so = os.path.join(WORK_DIR, f"fseg_{idx}.mp4")
+                    subprocess.run(ff_prefix + ["-y", "-loop", "1", "-t", str(dur_f), "-i", fp, "-vf", "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1", "-r", "30", "-c:v", "mpeg4", "-q:v", "3", so], capture_output=True)
+                    if os.path.exists(so): segs.append(so)
+                if segs:
+                    ltxt = os.path.join(WORK_DIR, "flist.txt")
+                    with open(ltxt, "w") as lf:
+                        for s in segs: lf.write(f"file '{s}'\n")
+                    fvid = os.path.join(WORK_DIR, "foto_jj_out.mp4")
+                    subprocess.run(ff_prefix + ["-y", "-f", "concat", "-safe", "0", "-i", ltxt, "-c", "copy", fvid], capture_output=True)
+                    if os.path.exists(fvid):
+                        if state["video"] and state["video"] != fvid:
+                            y5 = os.path.join(WORK_DIR, "y5.mp4")
+                            hyb = os.path.join(WORK_DIR, "hyb.mp4")
+                            subprocess.run(ff_prefix + ["-y", "-i", state["video"], "-t", "5", "-vf", "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1", "-r", "30", "-an", "-c:v", "mpeg4", "-q:v", "3", y5], capture_output=True)
+                            with open(ltxt, "w") as lf:
+                                if os.path.exists(y5): lf.write(f"file '{y5}'\n")
+                                lf.write(f"file '{fvid}'\n")
+                            subprocess.run(ff_prefix + ["-y", "-f", "concat", "-safe", "0", "-i", ltxt, "-c", "copy", hyb], capture_output=True)
+                            if os.path.exists(hyb): state["video"] = hyb
+                        else:
+                            state["video"] = fvid
             gaya = preset_dropdown.value
-            if gaya == "AM Jedag-Jedug Bounce":
+            if gaya in ["AM Jedag-Jedug Bounce", "CapCut Pioneer JJ Foto + Kata"]:
                 v_filter = "[0:v]crop=ih*9/16:ih,scale=1280:2276,crop=1080:1920:'(iw-1080)/2+sin(t*16)*28*exp(-mod(t\,0.5)*6)':'(ih-1920)/2+cos(t*16)*28*exp(-mod(t\,0.5)*6)'[base];color=c=white@0.42:s=1080x1920[fl];[base][fl]overlay=shortest=1:enable='lt(mod(t\,0.5)\,0.06)'[v]"
             elif gaya == "CapCut Smooth Cinematic":
                 v_filter = "[0:v]crop=ih*9/16:ih,scale=1220:2168,crop=1080:1920:'(iw-1080)/2':'(ih-1920)/2'[base];color=c=black:s=1080x220[bar];[base][bar]overlay=0:0:shortest=1[b1];[b1][bar]overlay=0:1700:shortest=1[v]"
@@ -230,7 +263,7 @@ def main(page: ft.Page):
         if not api_input.value.strip():
             set_status("Masukkan API Key Groq dulu!", loading=False)
             return
-        if not state["video"] and not yt_input.value.strip():
+        if not state["video"] and not yt_input.value.strip() and not state["fotos"]:
             set_status("Pilih Video Mentah atau Tempel Link YouTube dulu!", loading=False)
             return
         btn_mulai.disabled = True
@@ -242,6 +275,7 @@ def main(page: ft.Page):
         label="Pilih Template / Preset Editor",
         value="AM Jedag-Jedug Bounce",
         options=[
+            ft.dropdown.Option("CapCut Pioneer JJ Foto + Kata"),
             ft.dropdown.Option("AM Jedag-Jedug Bounce"),
             ft.dropdown.Option("CapCut Smooth Cinematic"),
             ft.dropdown.Option("TikTok Viral Neon Frame"),
@@ -249,6 +283,6 @@ def main(page: ft.Page):
         ]
     )
     btn_mulai = ft.ElevatedButton("3. MULAI EDIT OTOMATIS AI", on_click=mulai_klik, bgcolor="green", color="white", height=55)
-    page.add(ft.ListView(expand=True, spacing=10, controls=[ft.Text("AUTO-EDITOR CLIPPER AI", size=24, weight="bold"), api_input, yt_input, preset_dropdown, hook_input, ft.ElevatedButton("1. PILIH VIDEO MENTAH", on_click=lambda _: picker_video.pick_files(allow_multiple=False)), txt_video, ft.ElevatedButton("2. PILIH MUSIK / VIDEO LATAR (OPSIONAL)", on_click=lambda _: picker_musik.pick_files(allow_multiple=False)), txt_musik, btn_mulai, progress, txt_status]))
+    page.add(ft.ListView(expand=True, spacing=10, controls=[ft.Text("AUTO-EDITOR CLIPPER AI", size=24, weight="bold"), api_input, yt_input, preset_dropdown, hook_input, ft.ElevatedButton("1. PILIH VIDEO MENTAH", on_click=lambda _: picker_video.pick_files(allow_multiple=False)), txt_video, ft.ElevatedButton("2. PILIH MUSIK / VIDEO LATAR (OPSIONAL)", on_click=lambda _: picker_musik.pick_files(allow_multiple=False)), txt_musik, ft.ElevatedButton("2B. PILIH FOTO JJ (1-3 FOTO)", on_click=lambda _: picker_foto.pick_files(allow_multiple=True)), txt_foto, btn_mulai, progress, txt_status]))
 
 ft.app(target=main)
