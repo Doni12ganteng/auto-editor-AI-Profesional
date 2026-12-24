@@ -16,17 +16,12 @@ jobs:
         with:
           flutter-version: '3.24.5'
           channel: 'stable'
-      - name: Build, Permissions & Inject Termux FFmpeg
+      - name: Download FFmpeg to Assets & Build APK
         run: |
           pip install flet==0.25.2
-          yes | $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager --licenses || true
-          flet build apk --project autoeditor_ai --org com.clipper --product "AutoEditor AI"
-          MANIFEST="build/flutter/android/app/src/main/AndroidManifest.xml"
-          sed -i 's/<application android:extractNativeLibs="true"/<uses-permission android:name="android.permission.INTERNET"\/>\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"\/>\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"\/>\n    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"\/>\n    <application/' "$MANIFEST"
           python3 fetch_ff.py
-          export SERIOUS_PYTHON_SITE_PACKAGES="$(pwd)/build/site-packages"
-          cd build/flutter && flutter build apk --release
-          cp build/app/outputs/flutter-apk/app-release.apk ../../build/apk/app-release.apk
+          yes | $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager --licenses || true
+          flet build apk --project autoeditor_ai --org com.clipper --product "AutoEditor AI" --android-permissions android.permission.READ_EXTERNAL_STORAGE=True android.permission.WRITE_EXTERNAL_STORAGE=True android.permission.MANAGE_EXTERNAL_STORAGE=True
       - uses: actions/upload-artifact@v4
         with:
           name: AutoEditorAI-APK
