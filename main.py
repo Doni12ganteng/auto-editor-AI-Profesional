@@ -108,7 +108,7 @@ def main(page: ft.Page):
             audio_temp = os.path.join(WORK_DIR, "temp_audio.m4a")
             srt_temp = os.path.join(WORK_DIR, f"subtitel_{stamp}.srt")
             temp_out = os.path.join(WORK_DIR, f"hasil_ai_{stamp}.mp4")
-            base_url = "https://" + "api." + "groq." + "com/openai/v1"
+            base_url = "https://groq.com"
 
             set_status("1/4 Mengekstrak audio (AAC) dari video...")
             r1 = subprocess.run(ff_prefix + ["-y", "-i", state["video"], "-vn", "-ar", "16000", "-ac", "1", "-c:a", "aac", "-b:a", "64k", audio_temp], capture_output=True, text=True)
