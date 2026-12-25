@@ -36,6 +36,23 @@ def get_ffmpeg_cmd():
             return ["/system/bin/linker64", dest]
     return ["ffmpeg"]
 
+def ffrun(args, label="ffmpeg", timeout=180):
+    """Jalankan FFmpeg dengan timeout agar tidak beku di Android 12,
+    tambahkan -threads 2 untuk stabilitas ARM, dan tangkap error yang jelas."""
+    try:
+        r = subprocess.run(args, capture_output=True, text=True, timeout=timeout)
+        if r.returncode != 0:
+            lines = [l for l in r.stderr.strip().splitlines() if l.strip()]
+            tail = " | ".join(lines[-3:]) if lines else "(tanpa pesan error)"
+            return False, f"{label} gagal (code {r.returncode}): {tail}"
+        return True, ""
+    except subprocess.TimeoutExpired:
+        return False, f"{label} melebihi batas waktu ({timeout} detik) — FFmpeg kemungkinan beku di Android 12."
+    except FileNotFoundError:
+        return False, f"{label}: berkas FFmpeg tidak ditemukan di sistem."
+    except Exception as e:
+        return False, f"{label} error: {e}"
+
 def kirim_audio_groq(url, api_key, audio_path):
     boundary = uuid.uuid4().hex
     parts = []
@@ -107,7 +124,10 @@ def main(page: ft.Page):
 
     def proses_thread():
         try:
-            ff_prefix = get_ffmpeg_cmd()
+            ff_cmd = get_ffmpeg_cmd()
+            if ff_cmd == ["ffmpeg"] and not shutil.which("ffmpeg"):
+                set_status("FFmpeg tidak terpasang di sistem. Pasang ffmpeg untuk Android dulu.", loading=False)
+                return
             api_key = api_input.value.strip()
             save_api_key(api_key)
             stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -153,7 +173,10 @@ def main(page: ft.Page):
                     return
                 set_status("0.2/4 AI Mencari Poin Terbaik dari Video YouTube...")
                 yt_aud = os.path.join(WORK_DIR, "yt_full_aud.wav")
-                subprocess.run(ff_prefix + ["-y", "-i", yt_raw, "-vn", "-ar", "16000", "-ac", "1", "-t", "300", yt_aud], capture_output=True)
+                ok, err = ffrun(ff_cmd + ["-y", "-threads 2", "-i", yt_raw, "-vn", "-ar", "16000", "-ac", "1", "-t", "300", yt_aud], "Ekstrak audio YouTube", 120)
+                if not ok:
+                    set_status(err, loading=False)
+                    return
                 start_sec = 15
                 if os.path.exists(yt_aud) and os.path.getsize(yt_aud) > 1000:
                     try:
@@ -167,10 +190,16 @@ def main(page: ft.Page):
                             if angka: start_sec = int(angka)
                     except Exception:
                         pass
-                subprocess.run(ff_prefix + ["-y", "-ss", str(start_sec), "-t", "20", "-i", yt_raw, "-c", "copy", yt_clip], capture_output=True)
+                ok, err = ffrun(ff_cmd + ["-y", "-threads 2", "-ss", str(start_sec), "-t", "20", "-i", yt_raw, "-c", "copy", yt_clip], "Potong klip YouTube", 120)
+                if not ok:
+                    set_status(err, loading=False)
+                    return
                 state["video"] = yt_clip if os.path.exists(yt_clip) else yt_raw
             set_status("1/4 Mengekstrak audio dari video...")
-            subprocess.run(ff_prefix + ["-y", "-i", state["video"], "-vn", "-ar", "16000", "-ac", "1", "-c:a", "pcm_s16le", audio_temp], capture_output=True, text=True)
+            ok, err = ffrun(ff_cmd + ["-y", "-threads 2", "-i", state["video"], "-vn", "-ar", "16000", "-ac", "1", "-c:a", "pcm_s16le", audio_temp], "Ekstrak audio video", 180)
+            if not ok:
+                set_status(err, loading=False)
+                return
             transkrip_teks = ""
             if os.path.exists(audio_temp) and os.path.getsize(audio_temp) > 1000:
                 set_status("2/4 AI membuat Auto-Caption...")
@@ -202,45 +231,49 @@ def main(page: ft.Page):
                 segs = []
                 for idx, fp in enumerate(state["fotos"]):
                     so = os.path.join(WORK_DIR, f"fseg_{idx}.mp4")
-                    subprocess.run(ff_prefix + ["-y", "-framerate", "1", "-loop", "1", "-t", str(dur_f), "-i", fp, "-vf", "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1", "-r", "30", "-c:v", "mpeg4", "-q:v", "3", so], capture_output=True)
-                    if os.path.exists(so): segs.append(so)
+                    ok, err = ffrun(ff_cmd + ["-y", "-threads 2", "-framerate", "1", "-loop", "1", "-t", str(dur_f), "-i", fp, "-vf", "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1", "-r", "30", "-c:v", "mpeg4", "-pix_fmt", "yuv420p", "-q:v", "3", so], f"Render foto {idx+1}", 180)
+                    if ok and os.path.exists(so): segs.append(so)
                 if segs:
                     ltxt = os.path.join(WORK_DIR, "flist.txt")
                     with open(ltxt, "w") as lf:
                         for s in segs: lf.write(f"file '{s}'\n")
                     fvid = os.path.join(WORK_DIR, "foto_jj_out.mp4")
-                    subprocess.run(ff_prefix + ["-y", "-f", "concat", "-safe", "0", "-i", ltxt, "-c", "copy", fvid], capture_output=True)
-                    if os.path.exists(fvid):
+                    ok, err = ffrun(ff_cmd + ["-y", "-threads 2", "-f", "concat", "-safe", "0", "-i", ltxt, "-c", "copy", fvid], "Gabungkan foto JJ", 180)
+                    if ok and os.path.exists(fvid):
                         if state["video"] and state["video"] != fvid:
                             y5 = os.path.join(WORK_DIR, "y5.mp4")
                             hyb = os.path.join(WORK_DIR, "hyb.mp4")
-                            subprocess.run(ff_prefix + ["-y", "-i", state["video"], "-t", "5", "-vf", "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1", "-r", "30", "-an", "-c:v", "mpeg4", "-q:v", "3", y5], capture_output=True)
-                            with open(ltxt, "w") as lf:
-                                if os.path.exists(y5): lf.write(f"file '{y5}'\n")
-                                lf.write(f"file '{fvid}'\n")
-                            subprocess.run(ff_prefix + ["-y", "-f", "concat", "-safe", "0", "-i", ltxt, "-c", "copy", hyb], capture_output=True)
-                            if os.path.exists(hyb): state["video"] = hyb
+                            ok, err = ffrun(ff_cmd + ["-y", "-threads 2", "-i", state["video"], "-t", "5", "-vf", "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1", "-r", "30", "-an", "-c:v", "mpeg4", "-pix_fmt", "yuv420p", "-q:v", "3", y5], "Potong video awal 5s", 180)
+                            if ok and os.path.exists(y5):
+                                with open(ltxt, "w") as lf:
+                                    lf.write(f"file '{y5}'\n")
+                                    lf.write(f"file '{fvid}'\n")
+                                ok, err = ffrun(ff_cmd + ["-y", "-threads 2", "-f", "concat", "-safe", "0", "-i", ltxt, "-c", "copy", hyb], "Gabungkan video + foto", 180)
+                                if ok and os.path.exists(hyb): state["video"] = hyb
                         else:
                             state["video"] = fvid
             gaya = preset_dropdown.value
             if gaya in ["AM Jedag-Jedug Bounce", "CapCut Pioneer JJ Foto + Kata"]:
-                v_filter = "[0:v]crop=ih*9/16:ih,scale=1280:2276,crop=1080:1920:'(iw-1080)/2+sin(t*16)*28*exp(-mod(t\,0.5)*6)':'(ih-1920)/2+cos(t*16)*28*exp(-mod(t\,0.5)*6)'[base];color=c=white@0.42:s=1080x1920[fl];[base][fl]overlay=shortest=1:enable='lt(mod(t\,0.5)\,0.06)'[v]"
+                v_filter = "[0:v]crop=ih*9/16:ih,scale=1280:2276,crop=1080:1920:[base];color=c=white@0.42:s=1080x1920[fl];[base][fl]overlay=shortest=1[v]"
             elif gaya == "CapCut Smooth Cinematic":
-                v_filter = "[0:v]crop=ih*9/16:ih,scale=1220:2168,crop=1080:1920:'(iw-1080)/2':'(ih-1920)/2'[base];color=c=black:s=1080x220[bar];[base][bar]overlay=0:0:shortest=1[b1];[b1][bar]overlay=0:1700:shortest=1[v]"
+                v_filter = "[0:v]crop=ih*9/16:ih,scale=1080:1920[v]"
             elif gaya == "TikTok Viral Neon Frame":
-                v_filter = "[0:v]crop=ih*9/16:ih,scale=1020:1820,pad=1080:1920:30:50:color=0x00FFCC[base];color=c=white@0.25:s=1080x1920[fl];[base][fl]overlay=shortest=1:enable='lt(mod(t\,0.75)\,0.05)'[v]"
+                v_filter = "[0:v]crop=ih*9/16:ih,scale=1020:1820,pad=1080:1920:30:50:color=0x00FFCC[v]"
             else:
                 v_filter = "[0:v]crop=ih*9/16:ih,scale=1080:1920[v]"
             if state["musik"] and os.path.exists(state["musik"]):
-                cek_a = subprocess.run(ff_prefix + ["-i", state["video"]], capture_output=True, text=True).stderr
+                cek_a = subprocess.run(ff_cmd + ["-i", state["video"]], capture_output=True, text=True, timeout=60).stderr
                 has_audio = "Audio:" in cek_a
                 a_filter = "[1:a]volume=0.25[bg];[0:a][bg]amix=inputs=2:duration=first[a]" if has_audio else "[1:a]volume=0.25[a]"
-                cmd = ff_prefix + ["-y", "-i", state["video"], "-stream_loop", "-1", "-vn", "-i", state["musik"], "-filter_complex", f"{v_filter};{a_filter}", "-map", "[v]", "-map", "[a]", "-c:v", "mpeg4", "-q:v", "3", "-c:a", "aac", "-b:a", "128k", temp_out]
+                cmd = ff_cmd + ["-y", "-threads 2", "-i", state["video"], "-stream_loop", "-1", "-vn", "-i", state["musik"], "-filter_complex", f"{v_filter};{a_filter}", "-map", "[v]", "-map", "[a]", "-c:v", "mpeg4", "-pix_fmt", "yuv420p", "-q:v", "3", "-c:a", "aac", "-b:a", "128k", temp_out]
             else:
-                cmd = ff_prefix + ["-y", "-i", state["video"], "-filter_complex", v_filter, "-map", "[v]", "-map", "0:a?", "-c:v", "mpeg4", "-q:v", "3", "-c:a", "aac", "-b:a", "128k", temp_out]
-            r2 = subprocess.run(cmd, capture_output=True, text=True)
+                cmd = ff_cmd + ["-y", "-threads 2", "-i", state["video"], "-filter_complex", v_filter, "-map", "[v]", "-map", "0:a?", "-c:v", "mpeg4", "-pix_fmt", "yuv420p", "-q:v", "3", "-c:a", "aac", "-b:a", "128k", temp_out]
+            ok, err = ffrun(cmd, "Render video akhir", 300)
+            if not ok:
+                set_status(err, loading=False)
+                return
             if not os.path.exists(temp_out) or os.path.getsize(temp_out) == 0:
-                set_status(f"FFmpeg gagal render ({r2.returncode}): {r2.stderr[-150:]}", loading=False)
+                set_status("FFmpeg render selesai tetapi berkas hasil kosong.", loading=False)
                 return
             final_path = temp_out
             for folder in ["/sdcard/AutoEditor", "/sdcard/Download"]:
