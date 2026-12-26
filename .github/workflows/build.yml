@@ -35,7 +35,7 @@ jobs:
 
       - name: Build APK with Flet
         run: |
-          flet build apk --target main.py
+          flet build apk
 
       - uses: actions/upload-artifact@v4
         with:
