@@ -254,7 +254,7 @@ def main(page: ft.Page):
                             state["video"] = fvid
             gaya = preset_dropdown.value
             if gaya in ["AM Jedag-Jedug Bounce", "CapCut Pioneer JJ Foto + Kata"]:
-                v_filter = "[0:v]crop=ih*9/16:ih,scale=1280:2276,crop=1080:1920[base];color=c=white@0.42:s=1080x1920[fl];[base][fl]overlay=shortest=1[v]"
+                v_filter = "[0:v]crop=ih*9/16:ih,scale=1280:2276,crop=1080:1920:0:0[base];color=c=white@0.42:s=1080x1920[fl];[base][fl]overlay=shortest=1[v]"
             elif gaya == "CapCut Smooth Cinematic":
                 v_filter = "[0:v]crop=ih*9/16:ih,scale=1080:1920[v]"
             elif gaya == "TikTok Viral Neon Frame":
